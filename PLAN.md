@@ -1,0 +1,168 @@
+# Plan: one home for LMWS boiler data
+
+Status: proposal, 30 December 2026. Items marked **[decide]** are open.
+
+## Target
+
+```
+ Museum                              Server (Docker Compose, behind Apache)
+ ┌──────────────────────┐            ┌────────────────────────────────────────┐
+ │ Modbus I/O + meter   │            │ app      Django: forms, review,        │
+ │   ↓                  │  HTTPS     │          Pi ingest API, MCP endpoint   │
+ │ poll.py → SQLite     │ ─────────→ │ db       PostgreSQL 18: everything     │
+ │ (queue + 90 days)    │  outbound  │ grafana  public dashboards, alerts     │
+ └──────────────────────┘  only      │ backup   nightly dump, copied off-site │
+ Paper sheet → scan → Claude via MCP └────────────────────────────────────────┘
+                       or web form → draft → a person approves → live
+```
+
+The Pi stops hosting InfluxDB and Grafana. PostgreSQL replaces InfluxDB, the Google Sheet and
+the Looker Studio report's data source.
+
+## What exists today
+
+| Source | Covers | Notes |
+|---|---|---|
+| InfluxDB on the Pi | 23 Dec 2023 to now | One measurement, 25 fields. Electricity from 19 Feb 2024. No data in Aug 2024. Steam flow only for 20-29 Nov 2025 |
+| Google Sheet, Raw Data | 28 Dec 2023 to 2 Feb 2026 | Electricity and burner columns stop in Nov 2025 |
+| Google Sheet, Historic Data | 2015 to Apr 2024 | Lancashire, Stone Vapor and Beel boilers, daily totals |
+| Steam plant operation logs workbook | Dec 2023 to Jul 2025 | Has steaming start/end times, and 10 days missing from the sheet (8, 9, 26, 27, 28 Jul and 18 Oct 2024; 24-27 Jan 2025) |
+| Scanned operations sheets | Zip from Aug 2025, then batches named 2025-12, 2026-02, 2026-06 and 2026-10 | Only the 2026-10 batch (days 130-138) has been read for this plan |
+| Other | | Nov 2025 steam metering notes (kg/h per engine), water testing reports, half-hourly electricity file |
+
+**No spreadsheet data was found in InfluxDB.** There is one data bucket holding only sensor fields,
+with no gas or softened-water readings. The overlap is the other way round: burner hours, pump hours
+and starts in the sheet are quantities the Pi data can produce. They should be recalculated, not imported.
+
+**Volume is small.** The Pi records roughly 600-700 hours a year, apparently only while the plant
+is powered. That is about 2 million rows a year.
+
+## Platform
+
+| | Recommended | Alternative | Why not the alternative |
+|---|---|---|---|
+| Database | PostgreSQL 18 | TimescaleDB | Not needed at this volume, and complicates restores. It is an extension, so can be added later |
+| | | Keep InfluxDB 2, add Postgres | Smallest change, with built-in Pi replication, but leaves two databases and awkward joins |
+| Data entry | Django + HTMX | NocoDB, Baserow or Directus | Quick for tables; poor fit for the engine grid, meter continuity checks and draft approval |
+| Dashboards | Grafana | Metabase | Better for ad hoc tables, weaker for live data and alerts. Can be added later on the same database |
+| Pi link | `poll.py` + SQLite queue | Telegraf or MQTT | More parts, and the pulse-counter reset logic would still need custom code |
+
+Django, Postgres and the backup container match the existing repos. Follow the same shape: bind
+mounts, web port on `127.0.0.1`, Apache for TLS.
+
+## Data model
+
+- **telemetry**: one row per timestamp and device, one column per sensor.
+- **operating_day**: date, day number, type (warm-up, steam up, hire, special, test), description.
+- **report**: one per sheet, with form version, scan, status (draft/approved), who entered and approved it.
+- **meter**, **meter_reading**: gas, feed, softened water, electricity. Each reading has a stage (start,
+  post-circulating, pre-blowdown, post-blowdown, stop), its source and a quality flag. Meter
+  replacements are recorded (the softened-water meter restarted near zero in May 2024).
+- **engine**, **engine_run**: start, end, kind (run, test). Engines are rows, so adding one needs no code.
+- **log_entry**: time, text, boiler psi, line psi, valve position. **burner_cycle**: on/off times.
+- **check_result**, **treatment_dose**, **water_test**, **issue**.
+- **crew**: drivers and trainees. Private.
+- **tariff**: unit rates with start dates, so costs use the rate in force on the day.
+
+Usage, cost and efficiency are calculated in views and never typed in. Circulating water is separated from
+steaming feed: a warm-up can put 30-70 m³ through the feed meter without making steam.
+
+New fields: engine run periods, burner cycles, pressure log, checks, dosing, issues, crew, blowdown volume.
+With the metering notes, engine run periods also allow estimated steam use per engine.
+
+## Getting sheets in
+
+1. Upload the scan to the app, and give the same scan to Claude.
+2. Claude reads it and calls the MCP server, which returns the form definition and previous readings.
+3. Claude submits a **draft**. The server validates it and returns any queries.
+4. A person compares the draft with the scan and approves it. MCP has no approve tool.
+
+The same form works by hand, on a phone, without Claude. Unattended extraction through the Claude API can
+be added later and would produce the same drafts.
+
+MCP tools: `get_form`, `get_previous_readings`, `submit_draft`, `list_drafts`, `query_data`. Sign-in uses
+OAuth. Test the connection from Claude early, before building the remaining tools.
+
+Checks, chosen from problems in the sample sheets and sheet data:
+
+- Start matches the previous stop, and meters never run backwards. On 23 October one feed-water digit is
+  unclear, and the next day's start settles it as 3966.632.
+- Usage is in the normal range for the day type.
+- Burner times and pressures agree with the Pi's data (100 psi is 6.9 bar).
+- Engine periods are compared with the usual timetable. The grid is often photographed at an angle, so
+  shading can appear beside the wrong engine name. **Always confirm this section by eye.**
+- Tannin tally against softened water used (70 ml per 1,000 litres).
+
+The importer must also accept freeform pages (days 133 and 134), two dates on one day number (133), and
+engines not on the form (Allen, 29 December). A form V1.8 could add a diesel engine row and a burner on/off table.
+
+The paper sheets remain the formal record. This database is a working copy.
+
+## Pi
+
+- Write each reading to SQLite first, then send batches over HTTPS. Delete only after the server
+  confirms, and keep 90 days anyway. Resending a batch is harmless.
+- Commit every few seconds, because power may be cut when the plant is switched off.
+- Send unsent data on the next start-up.
+- Mark readings taken before the clock is synchronised. A Pi without a clock battery that starts offline will
+  record the wrong time; a small RTC module fixes this.
+- Discard the 3276.7 values from the disconnected `temp2` and `temp3` inputs.
+- Alert through ntfy on lockout, and when data stops while the plant should be running.
+
+## Dashboards
+
+| Dashboard | Replaces |
+|---|---|
+| Live boiler | Boiler Data |
+| Operating day: pressure, burner, pump, engine periods and log on one timeline | The separate monthly Boiler Run Stats dashboards |
+| Usage and cost by day, month and type | Looker Studio report and the Usage tab |
+| Engines: hours, runs, estimated steam | New |
+| Electrical and debugging | Existing equivalents |
+
+Dashboards are kept as files in this repo.
+
+Anonymous Grafana visitors can query anything its database login can read, not just what is on a panel. So
+Grafana's login gets read access **only** to a `public` set of views with no names, signatures, scans or
+free-text comments.
+
+Fix while porting: "Total Runtime" divides by 3660 instead of 3600, so it reads 1.6% low. Hours
+copied from it into the sheet are low too.
+
+## Clean-up during import
+
+Import raw values unchanged, then apply listed corrections, so each one can be traced.
+
+| Where | Problem |
+|---|---|
+| Historic, 2026-04-03 | Almost certainly 2016 |
+| Raw, 30 Mar 2024 end | Electricity 258; the next reading suggests 311 |
+| Raw, 23 Nov 2024 | Feed pump hours and both start counts repeat the previous day |
+| Raw, 18-19 Sep 2025 | Softened-water readings alternate between 256.03 and 256.67 |
+| Raw, from Oct 2024 | Electricity rounded to 10 kWh; use the Pi's meter values |
+| Logs workbook, 20 Mar 2024 | Holds the readings for 20 Oct 2024 |
+| Logs workbook, 24 Feb 2024 end | Gas 239340; the sheet has 239240, which fits the next reading |
+| Raw against Usage | Costs differ for the same day, and Raw applies one tariff to every date |
+
+Gas used between operating days is kept separate from steaming gas, because the meter appears to
+include heating.
+
+## Stages
+
+1. **Protect.** Back up InfluxDB and copy it off the Pi. Export the Grafana configuration. Rotate credentials.
+   *Done when the backup has been restored elsewhere and row counts match.*
+2. **Server and Pi.** Bring up the stack, load the InfluxDB history, and send to both old and new.
+   *Done when a steaming weekend matches in both, including with the network unplugged and after a power cut.*
+3. **History.** Import the sheet and workbook, and apply corrections.
+   *Done when daily totals match the sheet, apart from listed corrections.*
+4. **Data entry.** Build the forms, review page and MCP. Use days 130-138 as the test set.
+   *Done when all nine are approved. The sheet then becomes read-only.*
+5. **Dashboards.** Build, compare with the originals, then move `boiler.blip2.net` to the server.
+   *Done when both old dashboards can be switched off.*
+6. **Backlog and retirement.** Enter the remaining scans, newest first. Remove InfluxDB and Grafana from the Pi,
+   and keep the final backup.
+
+Until stage 5 the existing dashboards keep working, and the Pi can go back to the old setup.
+
+## Backups
+
+Nightly database dump, copied off the server with the scans. Test a restore before stage 6.
