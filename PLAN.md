@@ -1,6 +1,6 @@
 # Plan: one home for LMWS boiler data
 
-Status: proposal, 30 December 2026. Items marked **[decide]** are open.
+Status: proposal, 30 December 2026.
 
 ## Target
 
