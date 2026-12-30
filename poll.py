@@ -3,6 +3,8 @@ import time
 import minimalmodbus
 import influxdb_client
 
+from outbox import Outbox
+
 bucket = os.environ["DOCKER_INFLUXDB_INIT_BUCKET"]
 org = os.environ["DOCKER_INFLUXDB_INIT_ORG"]
 client = influxdb_client.InfluxDBClient(
@@ -88,17 +90,26 @@ def get_meter_data():
 
     return meter_output
 
-def push_data(data):
+def push_data(data, ts):
     p = influxdb_client.Point.from_dict(
         {
             "measurement": "boiler",
             "fields": data,
+            "time": ts,
         },
         influxdb_client.WritePrecision.NS,
     )
     write_api.write(bucket=bucket, org=org, record=p)
 
+
+# Readings also go to the server when INGEST_URL is set. See outbox.py.
+outbox = None
+if os.environ.get("INGEST_URL"):
+    outbox = Outbox("/queue/outbox.db", os.environ["INGEST_URL"], os.environ["INGEST_TOKEN"])
+    outbox.start()
+
 count = 0
+influx_ok = True
 while True:
     try:
         data = {}
@@ -106,8 +117,22 @@ while True:
             data.update(get_io_data())
             count = 0
         data.update(get_meter_data())
-        push_data(data)
-        count += 1
-    except minimalmodbus.NoResponseError:
-        pass
+    except minimalmodbus.ModbusException:
+        time.sleep(1)
+        continue
+
+    ts = time.time_ns()
+    if outbox:
+        outbox.add(ts, data)
+    try:
+        push_data(data, ts)
+        influx_ok = True
+    except Exception as e:
+        # Without the queue, exit and let Docker restart us, as before.
+        if not outbox:
+            raise
+        if influx_ok:
+            print(f"Can't write to InfluxDB: {e}")
+        influx_ok = False
+    count += 1
     time.sleep(1)

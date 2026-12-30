@@ -6,6 +6,8 @@ services:
       - .env
     depends_on:
       - influxdb
+    volumes:
+      - ./queue:/queue
     devices:
       - /dev/ttyUSB0
     restart: always

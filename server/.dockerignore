@@ -1,0 +1,6 @@
+.env
+postgresql
+backup
+grafana-data
+staticfiles
+__pycache__

@@ -1,6 +1,7 @@
 # Plan: one home for LMWS boiler data
 
-Status: proposal, 30 December 2026.
+Status: platform agreed 30 December 2026. Code for stages 1 and 2 is written but not yet deployed; see
+[RUNBOOK.md](RUNBOOK.md).
 
 ## Target
 
@@ -30,8 +31,8 @@ the Looker Studio report's data source.
 | Scanned operations sheets | Zip from Aug 2025, then batches named 2025-12, 2026-02, 2026-06 and 2026-10 | Only the 2026-10 batch (days 130-138) has been read for this plan |
 | Other | | Nov 2025 steam metering notes (kg/h per engine), water testing reports, half-hourly electricity file |
 
-**No spreadsheet data was found in InfluxDB.** There is one data bucket holding only sensor fields,
-with no gas or softened-water readings. The overlap is the other way round: burner hours, pump hours
+**There is no spreadsheet data in InfluxDB to de-duplicate.** The earlier merge was probably done in pandas.
+The overlap is the other way round: burner hours, pump hours
 and starts in the sheet are quantities the Pi data can produce. They should be recalculated, not imported.
 
 **Volume is small.** The Pi records roughly 600-700 hours a year, apparently only while the plant
@@ -62,7 +63,8 @@ mounts, web port on `127.0.0.1`, Apache for TLS.
 - **log_entry**: time, text, boiler psi, line psi, valve position. **burner_cycle**: on/off times.
 - **check_result**, **treatment_dose**, **water_test**, **issue**.
 - **crew**: drivers and trainees. Private.
-- **tariff**: unit rates with start dates, so costs use the rate in force on the day.
+- **tariff**: unit rates, levy and VAT for a range of dates, entered from bills. Overlapping ranges are refused,
+  and costs use the rate in force on the day.
 
 Usage, cost and efficiency are calculated in views and never typed in. Circulating water is separated from
 steaming feed: a warm-up can put 30-70 m³ through the feed meter without making steam.
@@ -115,14 +117,14 @@ The paper sheets remain the formal record. This database is a working copy.
 |---|---|
 | Live boiler | Boiler Data |
 | Operating day: pressure, burner, pump, engine periods and log on one timeline | The separate monthly Boiler Run Stats dashboards |
-| Usage and cost by day, month and type | Looker Studio report and the Usage tab |
+| Usage and cost: date range picker, total cost by date and type, gas use against burner hours, and totals | Looker Studio report and the Usage tab |
 | Engines: hours, runs, estimated steam | New |
 | Electrical and debugging | Existing equivalents |
 
 Dashboards are kept as files in this repo.
 
 Anonymous Grafana visitors can query anything its database login can read, not just what is on a panel. So
-Grafana's login gets read access **only** to a `public` set of views with no names, signatures, scans or
+Grafana's login gets read access **only** to the `public_data` views, with no names, signatures, scans or
 free-text comments.
 
 Fix while porting: "Total Runtime" divides by 3660 instead of 3600, so it reads 1.6% low. Hours
@@ -143,8 +145,19 @@ Import raw values unchanged, then apply listed corrections, so each one can be t
 | Logs workbook, 24 Feb 2024 end | Gas 239340; the sheet has 239240, which fits the next reading |
 | Raw against Usage | Costs differ for the same day, and Raw applies one tariff to every date |
 
-Gas used between operating days is kept separate from steaming gas, because the meter appears to
-include heating.
+## Shared gas meter
+
+One gas meter supplies the boiler, the heating and the café kitchen.
+
+- Gas between operating days is reported as "other site use", never as steaming.
+- Gas on an operating day is an upper limit for the boiler, since heating and kitchen use is included.
+  Comparing it with burner hours, summer against winter, allows an estimate of the difference.
+- A gas meter on the boiler alone, with a pulse output to the Pi, would settle it.
+
+The Looker Studio totals do not make this split. They add up both the start and end rows, so gas cost
+(£55,615) includes heating and kitchen gas used between operating days. "Gas (m3)" (70.6 million) is the
+sum of the meter readings themselves, and "Record Count" (259) counts rows, not days. The new totals will
+therefore be lower, and that is expected.
 
 ## Stages
 
@@ -156,7 +169,8 @@ include heating.
    *Done when daily totals match the sheet, apart from listed corrections.*
 4. **Data entry.** Build the forms, review page and MCP. Use days 130-138 as the test set.
    *Done when all nine are approved. The sheet then becomes read-only.*
-5. **Dashboards.** Build, compare with the originals, then move `boiler.blip2.net` to the server.
+5. **Dashboards.** Build, compare with the originals, then point `boiler.blip2.net` at the new Grafana. The app
+   is at `boiler.blip2.net/ops/`.
    *Done when both old dashboards can be switched off.*
 6. **Backlog and retirement.** Enter the remaining scans, newest first. Remove InfluxDB and Grafana from the Pi,
    and keep the final backup.

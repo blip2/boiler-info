@@ -1,0 +1,16 @@
+apiVersion: 1
+datasources:
+  - name: Boiler
+    uid: boiler-pg
+    type: postgres
+    url: db:5432
+    user: grafana
+    isDefault: true
+    editable: false
+    jsonData:
+      database: $POSTGRES_DB
+      sslmode: disable
+      postgresVersion: 1500
+      maxOpenConns: 10
+    secureJsonData:
+      password: $GRAFANA_DB_PASSWORD

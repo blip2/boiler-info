@@ -13,3 +13,7 @@ Passwords and tokens are not exported, so the InfluxDB token has to be re-entere
 # Authors
 
 Ben Hussey <ben@blip2.net>
+
+# Moving to the server
+
+The data is moving off the Pi to a server. See [PLAN.md](PLAN.md) for the design and [RUNBOOK.md](RUNBOOK.md) for the steps.
