@@ -252,21 +252,15 @@ class SheetTests(TestCase):
         for private in ("Private", "Crown", "Hired"):
             self.assertNotIn(private, text)
 
-    def test_admin_pages_and_approval(self):
-        user = User.objects.create_superuser("boss", password="x")
-        self.client.force_login(user)
+    def test_admin_pages(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
         draft, _ = submit(self.sheet())
-        page = self.client.get(f"/ops/admin/plant/sheet/{draft.pk}/change/")
-        self.assertContains(page, "Nothing found")
-        response = self.client.post(
-            "/ops/admin/plant/sheet/", {"action": "approve_sheets", "_selected_action": [draft.pk]}, follow=True
-        )
-        self.assertContains(response, "Approved: Sheet for 24 Oct 2026")
-        draft.refresh_from_db()
-        self.assertEqual((draft.status, draft.approved_by), (Sheet.Status.APPROVED, user))
+        approve(draft)
         day = OperatingDay.objects.get()
         page = self.client.get(f"/ops/admin/plant/operatingday/{day.pk}/change/")
         self.assertContains(page, "Crown opened full")
         self.assertContains(page, "Gas meter: Reading: 303812.8 m³ (time estimated)")
-        for path in ("operatingday/add/", f"sheet/{draft.pk}/change/", "series/", "asset/", "eventtype/", "logentry/"):
+        for path in (
+            "operatingday/add/", f"sheet/{draft.pk}/change/", "series/", "asset/", "eventtype/", "logentry/", "scan/",
+        ):
             self.assertEqual(self.client.get(f"/ops/admin/plant/{path}").status_code, 200, path)

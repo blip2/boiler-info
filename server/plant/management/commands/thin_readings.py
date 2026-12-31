@@ -8,7 +8,7 @@ from plant.readings import thin_all, vacuum
 
 
 class Command(BaseCommand):
-    help = "Reduce readings older than FULL_DETAIL_DAYS to their changes. Runs nightly."
+    help = "Reduce readings older than FULL_DETAIL_DAYS to their changes.."
 
     def handle(self, **options):
         removed = thin_all(timezone.now() - timedelta(days=settings.FULL_DETAIL_DAYS))

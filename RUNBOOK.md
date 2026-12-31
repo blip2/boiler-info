@@ -1,6 +1,6 @@
 # Moving the boiler data to the server
 
-Covers stages 1 to 3 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
+Covers stages 1 to 5 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
 
 ## 1. Back up InfluxDB
 
@@ -38,15 +38,16 @@ Do this after the backup. On the Pi:
     docker compose exec app python manage.py device_token boiler-pi   # shown once
 
 In the Apache site for `boiler.blip2.net`, add these **above** the existing `ProxyPass /` line, so only
-`/ops/` goes to the new stack:
+the app goes to the new stack:
 
     RequestHeader set X-Forwarded-Proto "https"
     ProxyPreserveHost On
     ProxyPass /ops/ http://127.0.0.1:9231/ops/
     ProxyPassReverse /ops/ http://127.0.0.1:9231/ops/
+    ProxyPass /.well-known/oauth- http://127.0.0.1:9231/.well-known/oauth-
 
 This needs `mod_headers`. Reload Apache, then sign in at <https://boiler.blip2.net/ops/>. Tariffs are entered
-there, one entry per date range.
+under Admin, one entry per date range.
 
 To see the new Grafana before the switch: `ssh -L 9231:127.0.0.1:9231 SERVER`, then <http://localhost:9231/>.
 
@@ -89,46 +90,43 @@ Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `se
 This does not change either file. Repeat it with a fresh download to add new days. Days already loaded are never
 changed; differences are listed instead. Corrections to known mistakes are in `server/data/corrections.csv`.
 
-## 7. Add a paper sheet
+## 7. Connect Claude
 
-Claude reads the scan and writes it as JSON. Load it as a draft, using your file in place of `day.json`:
+In Claude, open Settings > Connectors, add a custom connector with the address `https://boiler.blip2.net/ops/mcp`, and sign in
+with your account for this site when asked. The account needs the "add sheet" and "change sheet" permissions, or
+superuser status.
 
-    docker compose exec -T app python manage.py add_sheet - < day.json
+Claude can then look at uploaded scans, submit drafts and query the public data. It cannot approve anything. Only Claude can
+connect, because the server accepts no other client. To disconnect it, delete its access and refresh tokens in the admin site.
 
-It lists anything that doesn't fit the days around it. Open the draft in the admin site under "Sheets", compare it with
-the scan, correct it if needed and save. Then select it in the list and choose "Approve and add to the records". This
-replaces what the spreadsheet had for the same meters on that date.
+If it won't connect, check that <https://boiler.blip2.net/.well-known/oauth-protected-resource/ops/mcp> shows JSON. If not, the
+`/.well-known/oauth-` line is missing from Apache.
 
-Do not commit these files, because comments can name people. Every field except `date` is optional:
+## 8. Add paper sheets
 
-    {
-      "date": "2026-10-24", "end_date": null, "day_number": 131, "event_type": "Steam up",
-      "title": "", "form_version": "V1.7",
-      "readings": {
-        "gas": {"start": 303286.8, "stop": 303812.8},
-        "feed": {"start": 3966.632, "post_circulating": null, "pre_blowdown": 3972.959, "post_blowdown": 3973.586},
-        "softened": {"start": 465.068, "pre_blowdown": 469.776, "post_blowdown": 470.377}
-      },
-      "engine_runs": [{"engine": "Bull", "start": "14:00", "end": "14:30", "kind": "run"}],
-      "log": [
-        {"time": "09:20", "text": "Burner on"},
-        {"time": "09:50", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}
-      ],
-      "treatment_70ml": 3, "treatment_1000ml": null, "comments": "",
-      "unclear": ["Anything hard to read, for the approver to check"]
-    }
+1. Upload the scan at <https://boiler.blip2.net/ops/>. One PDF can hold several days.
+2. Ask Claude: "Read the new operations sheets in LMWS boiler data." Or tick the pages for a day and enter it by hand.
+3. Open each draft, compare it with the scan, correct it and press Approve. This replaces what the spreadsheet had for the
+   same meters on that date.
 
-`treatment_70ml` and `treatment_1000ml` are the tallies on the form. An engine run's `kind` is `run` or `test`. Times before
-04:00 mean after midnight. Leave out checks, crew and signatures. Add new event types and engines in the admin site.
+Always check the engine times by eye. An approved sheet can be corrected later: "Correct this sheet" starts a new draft.
+
+Checks, crew and signatures are not recorded. Add new event types and engines in the admin site.
+
+## Daily tasks
+
+Ofelia runs `python manage.py dailytasks` once a day: it thins old readings and clears expired sign-ins. Set the number of days
+kept in full with `FULL_DETAIL_DAYS` in `.env`.
+
+Ofelia finds jobs in every container on the host that has its labels, so only one should run. **If saor's is already running
+on this server, set `COMPOSE_PROFILES=` to nothing in `.env`** before starting the stack. If a second one runs, jobs run twice. After
+adding or changing a job, restart Ofelia and check that its log lists `server-dailytasks`.
 
 ## Backups of the new database
 
-Readings are thinned nightly by the `tasks` container; `docker compose logs tasks` shows how many were removed. Set the
-number of days kept in full with `FULL_DETAIL_DAYS` in `.env`.
-
-Dumps are written nightly to `server/backup/`. Copy that folder off the server. To restore one, start the stack
-with an empty database folder and the app stopped, create the login with `CREATE ROLE grafana;`, load the dump,
-then start the app.
+Dumps are written nightly to `server/backup/`. Copy that folder and `server/media/`, which holds the scans, off the server. To
+restore a dump, start the stack with an empty database folder and the app stopped, create the login with `CREATE ROLE grafana;`,
+load the dump, then start the app.
 
 ## Tests
 

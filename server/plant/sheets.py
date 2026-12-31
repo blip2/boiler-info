@@ -313,11 +313,82 @@ def read_sheet(contents):
     return reader
 
 
-def submit(contents):
+@transaction.atomic
+def submit(contents, scan=None, pages=(), old=None):
+    """Add a draft, or correct an `old` one. Returns it with anything to check against the scan."""
     reader = read_sheet(contents)
+    if pages and not (
+        scan and isinstance(pages, list) and all(type(p) is int and 1 <= p <= scan.page_count for p in pages)
+    ):
+        reader.errors.append("The pages are not in the scan.")
+    waiting = Sheet.objects.filter(date=reader.date, status=Sheet.Status.DRAFT)
+    if reader.date and waiting.exclude(pk=old and old.pk).exists():
+        reader.errors.append("There is already a draft for this date. Correct or discard that one.")
     if reader.errors:
         raise ValidationError(reader.errors)
-    return Sheet.objects.create(date=reader.date, contents=contents), reader.warnings
+    sheet = old or Sheet()
+    sheet.date, sheet.contents = reader.date, contents
+    if scan or not old:
+        sheet.scan, sheet.pages = scan, sorted(set(pages))
+    sheet.save()
+    return sheet, reader.warnings
+
+
+def previous_readings(day):
+    """The nearest readings of each meter on either side of a day."""
+    opens, closes = window(day)
+    result = {}
+    for name in METERS:
+        readings = Reading.objects.filter(series=meter(name)).order_by("ts")
+        before, after = readings.filter(ts__lt=opens).last(), readings.filter(ts__gte=closes).first()
+        result[name] = {
+            label: r and {"date": timezone.localdate(r.ts), "value": r.value}
+            for label, r in (("before", before), ("after", after))
+        }
+    last = OperatingDay.objects.filter(date__lt=day, number__isnull=False).first()
+    result["last_day_number"] = last and {"date": last.date, "number": last.number}
+    return result
+
+
+GUIDE = """Submit one JSON object for each operating day (usually the front and back of one sheet):
+
+{
+  "date": "2026-10-24", "end_date": null, "day_number": 131, "event_type": "Steam up",
+  "title": "", "form_version": "V1.7",
+  "readings": {
+    "gas": {"start": 303286.8, "stop": 303812.8},
+    "feed": {"start": 3966.632, "post_circulating": null, "pre_blowdown": 3972.959, "post_blowdown": 3973.586},
+    "softened": {"start": 465.068, "pre_blowdown": 469.776, "post_blowdown": 470.377}
+  },
+  "engine_runs": [{"engine": "Bull", "start": "14:00", "end": "14:30", "kind": "run"}],
+  "log": [
+    {"time": "09:20", "text": "Burner on"},
+    {"time": "09:50", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}
+  ],
+  "treatment_70ml": 3, "treatment_1000ml": null, "comments": "",
+  "unclear": ["Third digit of feed start: 6 or 0"]
+}
+
+- Only date is required. Leave out anything that is blank on the sheet; never fill a gap with a guess.
+- Readings: copy every digit, using the decimal point printed on the form (3 places for water, 1 for gas).
+- Engine runs: the shaded grid at the bottom of the front page. The hour is written above the first of its two boxes, and
+  each box is 30 minutes, but shading often starts or stops part way through a box: give times to the nearest 5 minutes.
+  The page is often photographed at an angle, so follow the ruled lines from the engine's name to its row. A gap is a
+  new run. Use kind "test" where a test run is noted.
+- Log: one entry for each event, splitting lines that hold several. "All stop" is a log entry. Write burner on and off
+  times as entries too. Put pressure on the boiler in boiler_psi and on the line in line_psi.
+- treatment_70ml and treatment_1000ml are the tally marks. A blank box is null.
+- A sheet that covers two dates: give end_date, and add "date" to the log entries and engine runs of the second day.
+- Sheets on plain paper have the same information in another order. Put what doesn't fit in comments.
+- Leave out the checks, crew, inspector's name and signature, and names in the comments.
+- unclear: everything doubtful, in a few words, for the person who approves it.
+"""
+
+
+def form_guide():
+    engines = ", ".join(Asset.objects.filter(type="engine").values_list("name", flat=True))
+    types = ", ".join(EventType.objects.values_list("name", flat=True))
+    return f"{GUIDE}\nEngines: {engines}\nEvent types: {types}\n"
 
 
 @transaction.atomic

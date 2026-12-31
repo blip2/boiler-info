@@ -8,7 +8,7 @@ from plant.sheets import submit
 
 
 class Command(BaseCommand):
-    help = "Add a paper sheet, as JSON, for a person to approve in the admin site."
+    help = "Add a paper sheet, as JSON, for a person to approve on the review page."
 
     def add_arguments(self, parser):
         parser.add_argument("file", help="A JSON file, or - to read standard input")
@@ -27,4 +27,4 @@ class Command(BaseCommand):
             raise CommandError(f"Can't read the sheet: {e}")
         for w in warnings:
             self.stdout.write(f"Check: {w}")
-        self.stdout.write(f"Added: {sheet}. Approve it at /ops/admin/plant/sheet/{sheet.pk}/change/")
+        self.stdout.write(f"Added: {sheet}. Approve it at /ops/sheets/{sheet.pk}/")

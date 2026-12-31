@@ -16,26 +16,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Healthy once the database is migrated and the app is listening.
-    healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
-      interval: 10s
-      start_period: 60s
-      retries: 5
-    restart: unless-stopped
-
-  # Thins readings older than FULL_DETAIL_DAYS, once a day.
-  tasks:
-    logging: *logging
-    build: .
-    env_file: .env
-    environment:
-      POSTGRES_HOST: db
-    command: sh -c "while true; do python manage.py thin_readings; sleep 86400; done"
-    init: true
-    depends_on:
-      app:
-        condition: service_healthy
+    volumes:
+      - ./media:/app/media
+    labels:
+      - "ofelia.enabled=true"
+      - "ofelia.job-exec.${COMPOSE_PROJECT_NAME}-dailytasks.schedule=@daily"
+      - "ofelia.job-exec.${COMPOSE_PROJECT_NAME}-dailytasks.command=python manage.py dailytasks"
     restart: unless-stopped
 
   nginx:
@@ -102,4 +88,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Runs the jobs in the labels above. One is enough for the whole host, so leave this
+  # profile off if another project's is already running.
+  ofelia:
+    logging: *logging
+    image: mcuadros/ofelia:0.3.23
+    profiles:
+      - scheduler
+    depends_on:
+      - app
+    command: daemon --docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped

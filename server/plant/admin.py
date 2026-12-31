@@ -1,11 +1,10 @@
-from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.contrib import admin
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html_join
 
-from .models import Asset, Device, EventType, LogEntry, OperatingDay, Reading, Series, Sheet, Tariff
+from .models import Asset, Device, EventType, LogEntry, OperatingDay, Reading, Scan, Series, Sheet, Tariff
 from .readings import in_window
-from .sheets import approve, read_sheet
 
 admin.site.site_header = admin.site.site_title = "LMWS boiler data"
 
@@ -85,38 +84,33 @@ class LogEntryAdmin(admin.ModelAdmin):
     search_fields = ["text"]
 
 
-@admin.register(Sheet)
-class SheetAdmin(admin.ModelAdmin):
-    list_display = ["date", "status", "created_at", "approved_by"]
-    list_filter = ["status"]
-    readonly_fields = ["status", "to_check", "created_at", "approved_at", "approved_by"]
-    fields = ["status", "to_check", "contents", "created_at", "approved_at", "approved_by"]
-    actions = ["approve_sheets"]
-
-    @admin.display(description="To check against the scan")
-    def to_check(self, sheet):
-        if sheet.pk is None or sheet.status == Sheet.Status.APPROVED:
-            return "-"
-        read = read_sheet(sheet.contents)
-        found = [f"Must be fixed: {e}" for e in read.errors] + read.warnings
-        return format_html_join("", "<div>{}</div>", ((line,) for line in found)) or "Nothing found"
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """For looking things up. Scans and sheets are changed on their own pages, under /ops/."""
 
     def has_add_permission(self, request):
-        return False  # use `manage.py add_sheet`
+        return False
 
     def has_change_permission(self, request, obj=None):
-        approved = obj is not None and obj.status == Sheet.Status.APPROVED
-        return not approved and super().has_change_permission(request, obj)
+        return False
 
-    def save_model(self, request, obj, form, change):
-        obj.date = read_sheet(obj.contents).date or obj.date
-        super().save_model(request, obj, form, change)
+    def has_delete_permission(self, request, obj=None):
+        return False
 
-    @admin.action(description="Approve and add to the records", permissions=["change"])
-    def approve_sheets(self, request, queryset):
-        for sheet in queryset.order_by("date"):
-            try:
-                approve(sheet, request.user)
-                self.message_user(request, f"Approved: {sheet}")
-            except ValidationError as e:
-                self.message_user(request, f"{sheet}: {' '.join(e.messages)}", messages.ERROR)
+
+@admin.register(Sheet)
+class SheetAdmin(ReadOnlyAdmin):
+    list_display = ["date", "status", "scan", "created_at", "approved_by"]
+    list_filter = ["status"]
+    date_hierarchy = "date"
+
+    def view_on_site(self, obj):
+        return reverse("sheet", args=[obj.pk])
+
+
+@admin.register(Scan)
+class ScanAdmin(ReadOnlyAdmin):
+    list_display = ["name", "page_count", "uploaded_at", "uploaded_by"]
+    exclude = ["file"]
+
+    def view_on_site(self, obj):
+        return reverse("scan", args=[obj.pk])

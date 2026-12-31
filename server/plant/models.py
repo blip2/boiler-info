@@ -1,11 +1,17 @@
 import hashlib
+import os
 import secrets
 
 from django.contrib.postgres.constraints import ExclusionConstraint
-from django.contrib.postgres.fields import RangeBoundary, RangeOperators
+from django.contrib.postgres.fields import ArrayField, RangeBoundary, RangeOperators
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Func, Q
+
+
+def scan_path(scan, filename):
+    # The name given by the uploader is kept in Scan.name, and never used as a path.
+    return f"scans/{secrets.token_hex(16)}{os.path.splitext(filename)[1].lower()}"
 
 
 class Device(models.Model):
@@ -198,6 +204,26 @@ class OperatingDay(models.Model):
         return f"{self.date:%d %b %Y}"
 
 
+class Scan(models.Model):
+    """An uploaded scan or photo of paper sheets. Often one file holds several days. Private."""
+
+    name = models.CharField(max_length=200)
+    file = models.FileField(upload_to=scan_path)
+    page_count = models.PositiveSmallIntegerField()
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey("auth.User", on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return self.name
+
+    def unread_pages(self):
+        used = {p for sheet in self.sheets.all() for p in sheet.pages}
+        return [p for p in range(1, self.page_count + 1) if p not in used]
+
+
 class Sheet(models.Model):
     """A paper sheet as read from its scan. It reaches the records only when a person approves it."""
 
@@ -207,8 +233,13 @@ class Sheet(models.Model):
 
     date = models.DateField(editable=False)
     contents = models.JSONField()
+    scan = models.ForeignKey(Scan, on_delete=models.PROTECT, null=True, blank=True, related_name="sheets")
+    pages = ArrayField(models.PositiveSmallIntegerField(), default=list, blank=True)
     status = models.CharField(max_length=10, choices=Status, default=Status.DRAFT, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text="When a person last changed the draft."
+    )
     approved_at = models.DateTimeField(null=True, blank=True, editable=False)
     approved_by = models.ForeignKey(
         "auth.User", on_delete=models.PROTECT, null=True, blank=True, editable=False
