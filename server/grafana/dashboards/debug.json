@@ -167,7 +167,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Shell temperature",
+      "title": "Boiler temperatures",
       "datasource": {
         "type": "postgres",
         "uid": "boiler-pg"
@@ -188,7 +188,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'shell_temperature') AS \"Shell temperature\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'shell_temperature')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'shell_temperature') AS \"Shell\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'crown_temperature') AS \"Crown\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'base_temperature') AS \"Base\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'shell_temperature'), ('Beel boiler', 'crown_temperature'), ('Beel boiler', 'base_temperature')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -204,7 +204,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Shell temperature"
+              "options": "Shell"
             },
             "properties": [
               {
@@ -215,12 +215,42 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Crown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
           }
         ]
       },
       "options": {
         "legend": {
-          "showLegend": false,
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom"
         },
@@ -327,7 +357,7 @@
           "custom": {
             "fillOpacity": 90,
             "lineWidth": 0,
-            "insertNulls": 300000
+            "spanNulls": 300000
           },
           "color": {
             "mode": "thresholds"

@@ -2,7 +2,7 @@
 # Restore a backup into a throwaway InfluxDB and compare its counts with the original's.
 # Run on the server or a laptop, not the Pi:
 #   ./scripts/check-influx-backup.sh influx-20270101-1200.tar.gz [--keep]
-# --keep leaves the restored copy running, ready for import_influx.
+# --keep leaves the restored copy running, ready for import_influx, or to look into a difference.
 set -euo pipefail
 
 file=$(realpath "$1")
@@ -37,16 +37,18 @@ count() {
 docker exec "$box" influx query --raw -o check -t "$token" \
   "from(bucket:\"data\") |> range(start:2020-01-01T00:00:00Z, stop:$stop) |> count() |> keep(columns:[\"_field\",\"_value\"])" \
   > "$work/restored.csv"
-count < "$backup/counts.csv" > "$work/a"
-count < "$work/restored.csv" > "$work/b"
-if [ ! -s "$work/a" ] || ! diff "$work/a" "$work/b"; then
-  echo "FAILED: the restored counts differ from the original (<)"
-  exit 1
-fi
-cat "$work/b"
-echo "OK: every count matches"
 if [ "${2:-}" = "--keep" ]; then
   keep=1
   echo "InfluxDB is at http://127.0.0.1:8087, organisation 'check', token: $token"
   echo "It holds all the data without encryption. When finished: docker rm -fv $box"
 fi
+count < "$backup/counts.csv" > "$work/a"
+count < "$work/restored.csv" > "$work/b"
+if [ ! -s "$work/a" ] || ! diff "$work/a" "$work/b"; then
+  echo "FAILED: the restored counts differ from the original (<)"
+  echo "If the restored counts are higher, readings deleted from the original have probably come back."
+  echo "See step 1 of RUNBOOK.md."
+  exit 1
+fi
+cat "$work/b"
+echo "OK: every count matches"

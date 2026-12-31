@@ -249,7 +249,7 @@ class SheetTests(TestCase):
         views = [r[0] for r in query("SELECT table_name FROM information_schema.views WHERE table_schema = 'public_data'")]
         self.assertGreaterEqual(len(views), 9)
         text = " ".join(str(query(f"SELECT * FROM public_data.{v}")) for v in views)
-        for private in ("Private", "Crown", "Hired"):
+        for private in ("Private", "Crown opened", "Hired"):
             self.assertNotIn(private, text)
 
     def test_admin_pages(self):

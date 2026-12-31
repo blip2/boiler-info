@@ -16,6 +16,11 @@ Copy the `.tar.gz` to the server and test it there. This compares the number of 
 `--keep` leaves the restored copy running for step 4. The backup contains access tokens, so keep it private.
 Also run `./export-grafana.py` on the Pi and review the result.
 
+If the restored counts are **higher**, nothing is missing. InfluxDB's restore brings back readings that were deleted from the original.
+In the 31 December 2026 backup these were electricity readings from 15 February 2024, which step 4 removes. For anything else, count
+each day in both copies to find the days that differ.
+If they are **lower**, stop: the backup is incomplete.
+
 ## 2. Replace the InfluxDB token
 
 Do this after the backup. On the Pi:
@@ -59,7 +64,13 @@ With the restored copy from step 1 running on the server, and TOKEN as printed b
     docker compose exec -e INFLUX_TOKEN=TOKEN app \
       python manage.py import_influx --url http://influx-restore:8086 --org check
 
-It can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
+Then remove the electricity readings from 15 February 2024, before the meter was in regular use. Do this again after any repeat import:
+
+    docker compose exec app python manage.py shell -c "
+    from plant.models import Reading
+    print(Reading.objects.filter(series__asset__name='Electricity meter', ts__date='2024-02-15').delete())"
+
+The import can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
 the full detail. When finished: `docker rm -fv influx-restore`.
 
 ## 5. Send from the Pi
@@ -81,14 +92,16 @@ Readings taken between the backup and this step are only in InfluxDB. Repeat ste
 
 Do this after step 4, so that handwritten electricity readings are used only where the Pi has none.
 
-Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`, along with the older
-"Steam plant operation logs data" workbook as `logs.xlsx`. Then:
+Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`. Then:
 
-    docker compose cp sheet.xlsx app:/tmp/ && docker compose cp logs.xlsx app:/tmp/
-    docker compose exec app python manage.py import_history /tmp/sheet.xlsx --workbook /tmp/logs.xlsx
+    docker compose cp sheet.xlsx app:/tmp/
+    docker compose exec app python manage.py import_history /tmp/sheet.xlsx
 
-This does not change either file. Repeat it with a fresh download to add new days. Days already loaded are never
+This does not change the file. Repeat it with a fresh download to add new days. Days already loaded are never
 changed; differences are listed instead. Corrections to known mistakes are in `server/data/corrections.csv`.
+
+The older "Steam plant operation logs data" workbook is derived data, so it is not loaded. It has 10 days that the sheet lacks,
+listed in [PLAN.md](PLAN.md). Until they are entered from the paper sheets, their gas counts as heating and kitchen use.
 
 ## 7. Connect Claude
 

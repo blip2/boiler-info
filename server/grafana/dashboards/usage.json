@@ -42,6 +42,7 @@
         "query": "SELECT DISTINCT coalesce(event_type, 'Not given') FROM public_data.operating_day ORDER BY 1",
         "multi": true,
         "includeAll": true,
+        "allValue": "SELECT coalesce(event_type, 'Not given') FROM public_data.operating_day",
         "current": {
           "text": [
             "All"
