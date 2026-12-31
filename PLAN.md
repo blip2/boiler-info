@@ -166,7 +166,8 @@ One gas meter supplies the boiler, the heating and the café kitchen.
 - Winter needs its own comparison, because heating use is higher. A separate boiler gas meter is only worth
   considering if that proves too uncertain.
 - Bills and sheets together suggest these averages for other gas use per day: December 2024 about 42 m³, January
-  2025 68 m³, February 58 m³, March 30 m³.
+  2025 68 m³, February 58 m³, March 30 m³; December 2025 24 m³. Daily readings for 1-18 December 2025
+  show almost none on Mondays and Wednesdays and 27-51 m³ on other days, so compare by month and weekday.
 - Do not import supplier readings from 26 February to 29 November 2024. They fell up to 8,300 m³ behind the meter, then
   caught up by 30 November.
 
