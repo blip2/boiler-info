@@ -1,6 +1,6 @@
 # Plan: one home for LMWS boiler data
 
-Status: platform agreed 30 December 2026. Code for stages 1 to 3 is written but not yet deployed; see
+Status: platform agreed 30 December 2026. Code for stages 1 to 5 is written but not yet deployed; see
 [RUNBOOK.md](RUNBOOK.md).
 
 ## Target
@@ -44,7 +44,7 @@ year, or 2.7 GB. After thinning (see below) it is about 4 million values and 330
 |---|---|---|---|
 | Database | PostgreSQL 18 | TimescaleDB | Smaller still (about 180 MB a year), but its compression is not open source, and it complicates restores and upgrades |
 | | | Keep InfluxDB 2, add Postgres | Smallest change, with built-in Pi replication, but leaves two databases and awkward joins |
-| Data entry | Django + HTMX | NocoDB, Baserow or Directus | Quick for tables; poor fit for the engine grid, meter continuity checks and draft approval |
+| Data entry | Django | NocoDB, Baserow or Directus | Quick for tables; poor fit for the engine grid, meter continuity checks and draft approval |
 | Dashboards | Grafana | Metabase | Better for ad hoc tables, weaker for live data and alerts. Can be added later on the same database |
 | Pi link | `poll.py` + SQLite queue | Telegraf or MQTT | More parts, and the pulse-counter reset logic would still need custom code |
 
@@ -95,16 +95,16 @@ steaming feed: a warm-up can put 30-70 m³ through the feed meter without making
 
 ## Getting sheets in
 
-1. Upload the scan to the app, and give the same scan to Claude.
-2. Claude reads it and calls the MCP server, which returns the form definition and previous readings.
+1. Upload the scan to the app, and ask Claude to read the new sheets.
+2. Claude calls the MCP server for the page images, the form definition and previous readings.
 3. Claude submits a **draft**. The server validates it and returns any queries.
 4. A person compares the draft with the scan and approves it. MCP has no approve tool.
 
 The same form works by hand, on a phone, without Claude. Unattended extraction through the Claude API can
 be added later and would produce the same drafts.
 
-MCP tools: `get_form`, `get_previous_readings`, `submit_draft`, `list_drafts`, `query_data`. Sign-in uses
-OAuth. Test the connection from Claude early, before building the remaining tools.
+MCP tools: `get_form`, `list_scans`, `get_scan_page`, `get_previous_readings`, `submit_draft`, `list_drafts`, `query_data`.
+Sign-in uses OAuth, and only Claude is accepted as a client. Claude cannot replace a draft that a person has edited.
 
 Checks, chosen from problems in the sample sheets and sheet data:
 
@@ -137,9 +137,10 @@ The paper sheets remain the formal record. This database is a working copy.
 | Dashboard | Replaces |
 |---|---|
 | Live boiler | Boiler Data |
-| Operating day: pressure, burner, pump, engine periods and log on one timeline | The separate monthly Boiler Run Stats dashboards |
-| Usage and cost: date range picker, total cost by date and type, gas use against burner hours, and totals | Looker Studio report and the Usage tab |
-| Engines: hours, runs, estimated steam | New |
+| Operating day: pressure, burner, pump and engine periods, with a list of days to choose from | New. The log is private, so it is on the review page and in the admin instead |
+| Running hours and starts | The separate monthly Boiler Run Stats dashboards |
+| Usage and cost: date range picker, total cost by date and type, gas per burner hour, and totals | Looker Studio report and the Usage tab |
+| Engines: hours and runs | New. Estimated steam can be added from the November 2025 metering |
 | Electrical and debugging | Existing equivalents |
 
 Dashboards are kept as files in this repo.

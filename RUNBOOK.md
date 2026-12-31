@@ -113,6 +113,15 @@ Always check the engine times by eye. An approved sheet can be corrected later: 
 
 Checks, crew and signatures are not recorded. Add new event types and engines in the admin site.
 
+## 9. Switch the dashboards over
+
+Compare the new dashboards with the old ones first, using the `ssh -L` tunnel from step 3. Then, in the Apache site, replace the
+target of the existing `ProxyPass /` and `ProxyPassReverse /` lines with `http://127.0.0.1:9231/` and reload. To go back, restore the
+old target. Links to individual old dashboards will stop working.
+
+Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
+export the JSON and replace the file. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
+
 ## Daily tasks
 
 Ofelia runs `python manage.py dailytasks` once a day: it thins old readings and clears expired sign-ins. Set the number of days
