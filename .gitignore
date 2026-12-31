@@ -14,3 +14,4 @@ server/postgresql/
 server/backup/
 server/grafana-data/
 server/staticfiles/
+!server/data/tariffs.csv
