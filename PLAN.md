@@ -165,7 +165,10 @@ One gas meter supplies the boiler, the heating and the café kitchen.
   days. Other days averaged about 10 m³, against 490-530 m³ on a steam day.
 - Winter needs its own comparison, because heating use is higher. A separate boiler gas meter is only worth
   considering if that proves too uncertain.
-- Supplier readings can stick: they did not move from 26 February to at least 31 March 2024.
+- Bills and sheets together suggest these averages for other gas use per day: December 2024 about 42 m³, January
+  2025 68 m³, February 58 m³, March 30 m³.
+- Do not import supplier readings from 26 February to 29 November 2024. They fell up to 8,300 m³ behind the meter, then
+  caught up by 30 November.
 
 The Looker Studio totals do not make this split. They add up both the start and end rows, so gas cost
 (£55,615) includes heating and kitchen gas used between operating days. "Gas (m3)" (70.6 million) is the
