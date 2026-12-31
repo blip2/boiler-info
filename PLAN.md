@@ -154,6 +154,9 @@ copied from it into the sheet are low too.
 
 ## Clean-up during import
 
+Only the Google Sheet is loaded. The logs workbook is derived data, so it is left out, and the 10 days found only there will be
+reviewed when the paper records have been scanned again. The workbook rows below matter only if it is loaded with `--workbook`.
+
 The importer applies the corrections in `server/data/corrections.csv` and notes the original value in the log.
 Burner and pump figures are not imported, because the Pi's data gives them.
 

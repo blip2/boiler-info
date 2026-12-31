@@ -92,14 +92,16 @@ Readings taken between the backup and this step are only in InfluxDB. Repeat ste
 
 Do this after step 4, so that handwritten electricity readings are used only where the Pi has none.
 
-Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`, along with the older
-"Steam plant operation logs data" workbook as `logs.xlsx`. Then:
+Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`. Then:
 
-    docker compose cp sheet.xlsx app:/tmp/ && docker compose cp logs.xlsx app:/tmp/
-    docker compose exec app python manage.py import_history /tmp/sheet.xlsx --workbook /tmp/logs.xlsx
+    docker compose cp sheet.xlsx app:/tmp/
+    docker compose exec app python manage.py import_history /tmp/sheet.xlsx
 
-This does not change either file. Repeat it with a fresh download to add new days. Days already loaded are never
+This does not change the file. Repeat it with a fresh download to add new days. Days already loaded are never
 changed; differences are listed instead. Corrections to known mistakes are in `server/data/corrections.csv`.
+
+The older "Steam plant operation logs data" workbook is derived data, so it is not loaded. It has 10 days that the sheet lacks,
+listed in [PLAN.md](PLAN.md). Until they are entered from the paper sheets, their gas counts as heating and kitchen use.
 
 ## 7. Connect Claude
 
