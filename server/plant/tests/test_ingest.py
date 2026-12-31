@@ -104,6 +104,8 @@ class TariffTests(TestCase):
         call_command("load_tariffs", stdout=io.StringIO())
         gas = Tariff.objects.get(fuel="gas", valid_from=date(2024, 11, 1))
         self.assertEqual((gas.unit_rate, gas.valid_to), (Decimal("6.054"), date(2027, 10, 31)))
+        before = Tariff.objects.get(fuel="gas", valid_to=date(2024, 10, 31))
+        self.assertEqual(before.unit_rate, Decimal("4.052"))
         Tariff.objects.filter(pk=gas.pk).update(vat_percent=20)
         call_command("load_tariffs", stdout=io.StringIO())
         gas.refresh_from_db()

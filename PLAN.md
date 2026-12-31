@@ -144,6 +144,7 @@ Import raw values unchanged, then apply listed corrections, so each one can be t
 | Logs workbook, 20 Mar 2024 | Holds the readings for 20 Oct 2024 |
 | Logs workbook, 24 Feb 2024 end | Gas 239340; the sheet has 239240, which fits the next reading |
 | Raw against Usage | Costs differ for the same day, and Raw applies one tariff to every date |
+| Raw, before Nov 2024 | Gas costed at 6.054p/kWh, but bills show 4.052p. Costs are recalculated from the tariffs |
 
 ## Shared gas meter
 
