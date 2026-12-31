@@ -148,9 +148,9 @@ Import raw values unchanged, then apply listed corrections, so each one can be t
 
 ## Gas volume to energy
 
-Bills use m³ × 1.02264 × calorific value ÷ 3.6. With calorific values of 39.2 to 39.3, that is about 11.14 to
-11.16 kWh per m³. The spreadsheet's fixed 11.1868 reads up to 0.5% high. Store the calorific value by date, like tariffs, using
-39.2 where no bill is available.
+Bills use m³ × 1.02264 × calorific value ÷ 3.6. The calorific value changes daily: bills seen so far range from
+39.0 to 39.6, or 11.08 to 11.25 kWh per m³. The spreadsheet uses a fixed 11.1868. Store the value by date
+from bills, using 39.2 where there is none.
 
 ## Shared gas meter
 
@@ -159,7 +159,13 @@ One gas meter supplies the boiler, the heating and the café kitchen.
 - Gas between operating days is reported as "other site use", never as steaming.
 - Gas on an operating day is an upper limit for the boiler, since heating and kitchen use is included.
   Comparing it with burner hours, summer against winter, allows an estimate of the difference.
-- A gas meter on the boiler alone, with a pulse output to the Pi, would settle it.
+- Recent bills list smart meter readings for almost every day. Import them as supplier readings, for two uses:
+  checking the handwritten sheets, and measuring heating and kitchen use on days without steam.
+- In October 2026 the sheets matched the supplier's end-of-day readings to within 0.5 m³ on all three operating
+  days. Other days averaged about 10 m³, against 490-530 m³ on a steam day.
+- Winter needs its own comparison, because heating use is higher. A separate boiler gas meter is only worth
+  considering if that proves too uncertain.
+- Supplier readings can stick: they did not move from 26 February to at least 31 March 2024.
 
 The Looker Studio totals do not make this split. They add up both the start and end rows, so gas cost
 (£55,615) includes heating and kitchen gas used between operating days. "Gas (m3)" (70.6 million) is the
