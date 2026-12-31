@@ -17,7 +17,8 @@ Copy the `.tar.gz` to the server and test it there. This compares the number of 
 Also run `./export-grafana.py` on the Pi and review the result.
 
 If the restored counts are **higher**, nothing is missing. InfluxDB's restore brings back readings that were deleted from the original.
-Find the days that differ by counting each day in both copies, then delete those readings from the restored copy before step 4.
+In the 31 December 2026 backup these were electricity readings from 15 February 2024, which step 4 removes. For anything else, count
+each day in both copies to find the days that differ.
 If they are **lower**, stop: the backup is incomplete.
 
 ## 2. Replace the InfluxDB token
@@ -63,7 +64,13 @@ With the restored copy from step 1 running on the server, and TOKEN as printed b
     docker compose exec -e INFLUX_TOKEN=TOKEN app \
       python manage.py import_influx --url http://influx-restore:8086 --org check
 
-It can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
+Then remove the electricity readings from 15 February 2024, before the meter was in regular use. Do this again after any repeat import:
+
+    docker compose exec app python manage.py shell -c "
+    from plant.models import Reading
+    print(Reading.objects.filter(series__asset__name='Electricity meter', ts__date='2024-02-15').delete())"
+
+The import can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
 the full detail. When finished: `docker rm -fv influx-restore`.
 
 ## 5. Send from the Pi
