@@ -1,6 +1,6 @@
 # Plan: one home for LMWS boiler data
 
-Status: platform agreed 30 December 2026. Code for stages 1 and 2 is written but not yet deployed; see
+Status: platform agreed 30 December 2026. Code for stages 1 to 3 is written but not yet deployed; see
 [RUNBOOK.md](RUNBOOK.md).
 
 ## Target
@@ -25,7 +25,7 @@ the Looker Studio report's data source.
 | Source | Covers | Notes |
 |---|---|---|
 | InfluxDB on the Pi | 23 Dec 2023 to now | One measurement, 25 fields. Electricity from 19 Feb 2024. No data in Aug 2024. Steam flow only for 20-29 Nov 2025 |
-| Google Sheet, Raw Data | 28 Dec 2023 to 2 Feb 2026 | Electricity and burner columns stop in Nov 2025 |
+| Google Sheet, Raw Data | 28 Dec 2023 to 30 Dec 2026, still in use | Electricity and burner columns stop in Nov 2025 |
 | Google Sheet, Historic Data | 2015 to Apr 2024 | Lancashire, Stone Vapor and Beel boilers, daily totals |
 | Steam plant operation logs workbook | Dec 2023 to Jul 2025 | Has steaming start/end times, and 10 days missing from the sheet (8, 9, 26, 27, 28 Jul and 18 Oct 2024; 24-27 Jan 2025) |
 | Scanned operations sheets | Zip from Aug 2025, then batches named 2025-12, 2026-02, 2026-06 and 2026-10 | Only the 2026-10 batch (days 130-138) has been read for this plan |
@@ -132,15 +132,18 @@ copied from it into the sheet are low too.
 
 ## Clean-up during import
 
-Import raw values unchanged, then apply listed corrections, so each one can be traced.
+The importer applies the corrections in `server/data/corrections.csv` and keeps the original value beside each corrected reading.
+Burner and pump figures are not imported, because the Pi's data gives them.
 
 | Where | Problem |
 |---|---|
 | Historic, 2026-04-03 | Almost certainly 2016 |
 | Raw, 30 Mar 2024 end | Electricity 258; the next reading suggests 311 |
 | Raw, 23 Nov 2024 | Feed pump hours and both start counts repeat the previous day |
-| Raw, 18-19 Sep 2025 | Softened-water readings alternate between 256.03 and 256.67 |
-| Raw, from Oct 2024 | Electricity rounded to 10 kWh; use the Pi's meter values |
+| Raw, 18-19 Sep 2025 | Softened water starts on the 19th below the previous day's end |
+| Raw, from Oct 2024 | Electricity readings rounded to 10 kWh. The daily use typed beside them is precise, so it is kept |
+| Logs workbook, 19 Jun 2024 | Holds the readings for 14 Jun 2024 |
+| Logs workbook, 24 Jun 2024 | Holds the gas reading for 24 May 2024 |
 | Logs workbook, 20 Mar 2024 | Holds the readings for 20 Oct 2024 |
 | Logs workbook, 24 Feb 2024 end | Gas 239340; the sheet has 239240, which fits the next reading |
 | Raw against Usage | Costs differ for the same day, and Raw applies one tariff to every date |

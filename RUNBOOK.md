@@ -1,6 +1,6 @@
 # Moving the boiler data to the server
 
-Covers stages 1 and 2 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
+Covers stages 1 to 3 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
 
 ## 1. Back up InfluxDB
 
@@ -74,6 +74,48 @@ In the Pi's `.env`:
 back, empty `INGEST_URL` and run `docker compose up -d poll`.
 
 Readings taken between the backup and this step are only in InfluxDB. Repeat steps 1 and 4 to fill the gap.
+
+## 6. Load the spreadsheet
+
+Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`, along with the older
+"Steam plant operation logs data" workbook as `logs.xlsx`. Then:
+
+    docker compose cp sheet.xlsx app:/tmp/ && docker compose cp logs.xlsx app:/tmp/
+    docker compose exec app python manage.py import_history /tmp/sheet.xlsx --workbook /tmp/logs.xlsx
+
+This does not change either file. Repeat it with a fresh download to add new days. Days already loaded are never
+changed; differences are listed instead. Corrections to known mistakes are in `server/data/corrections.csv`.
+
+## 7. Add a paper sheet
+
+Claude reads the scan and writes it as JSON. Load it as a draft, using your file in place of `day.json`:
+
+    docker compose exec -T app python manage.py add_sheet - < day.json
+
+It lists anything that doesn't fit the days around it. Open the draft in the admin site under "Sheet drafts", compare it with
+the scan, correct it if needed and save. Then select it in the list and choose "Approve and add to the records". This
+replaces what the spreadsheet had for that date, apart from electricity.
+
+Do not commit these files, because they hold names. Every field except `date` is optional:
+
+    {
+      "date": "2026-10-24", "end_date": null, "day_number": 131, "kind": "steam_up",
+      "description": "", "form_version": "V1.7", "inspected_by": "",
+      "prestart_checks": {"Gas valve open": "yes"}, "operating_checks": {}, "shutdown_checks": {},
+      "readings": {
+        "gas": {"start": 303286.8, "stop": 303812.8},
+        "feed": {"start": 3966.632, "post_circulating": null, "pre_blowdown": 3972.959, "post_blowdown": 3973.586},
+        "softened": {"start": 465.068, "pre_blowdown": 469.776, "post_blowdown": 470.377}
+      },
+      "engine_runs": [{"engine": "Bull", "start": "14:00", "end": "14:30", "kind": "run"}],
+      "burner": [{"on": "12:25", "off": "12:37"}],
+      "log": [{"time": "09:50", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}],
+      "treatment_70ml": null, "treatment_1000ml": null, "issues": false, "comments": "",
+      "crew": [{"role": "Rotative", "name": "", "trainee": false}],
+      "unclear": ["Anything hard to read, for the approver to check"]
+    }
+
+Kinds are `steam_up`, `warm_up`, `hire`, `special_event`, `special_run` and `other`. Add new engines in the admin site.
 
 ## Backups of the new database
 

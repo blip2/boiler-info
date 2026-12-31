@@ -128,3 +128,191 @@ class Tariff(models.Model):
 
     def __str__(self):
         return f"{self.get_fuel_display()} from {self.valid_from}"
+
+
+class Engine(models.Model):
+    name = models.CharField(max_length=50, unique=True)
+    position = models.PositiveSmallIntegerField(default=0, help_text="Order on the paper form.")
+
+    class Meta:
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
+class OperatingDay(models.Model):
+    """One day of operation, from an approved paper sheet or the old spreadsheets."""
+
+    class Kind(models.TextChoices):
+        STEAM_UP = "steam_up", "Steam up"
+        WARM_UP = "warm_up", "Warm up"
+        HIRE = "hire", "Hire event"
+        SPECIAL_EVENT = "special_event", "Special event"
+        SPECIAL_RUN = "special_run", "Special run"
+        OTHER = "other", "Other or not known"
+
+    class Source(models.TextChoices):
+        PAPER = "paper", "Paper sheet"
+        SPREADSHEET = "spreadsheet", "Spreadsheet"
+        WORKBOOK = "workbook", "Steam plant operation logs workbook"
+
+    date = models.DateField(unique=True)
+    end_date = models.DateField(null=True, blank=True, help_text="Only if one sheet covers several dates.")
+    number = models.PositiveIntegerField("day of operation", null=True, blank=True)
+    kind = models.CharField(max_length=20, choices=Kind, default=Kind.OTHER)
+    description = models.CharField(max_length=200, blank=True)
+    source = models.CharField(max_length=20, choices=Source)
+    steam_start = models.TimeField(null=True, blank=True)
+    steam_end = models.TimeField(null=True, blank=True)
+    electricity_kwh = models.DecimalField(
+        "electricity used (kWh)", max_digits=8, decimal_places=2, null=True, blank=True,
+        help_text="Only if known more precisely than the readings, which were rounded to 10 kWh from October 2024.",
+    )
+    form_version = models.CharField(max_length=20, blank=True)
+    inspected_by = models.CharField(max_length=100, blank=True)
+    treatment_70ml = models.PositiveSmallIntegerField("70 ml doses", null=True, blank=True)
+    treatment_1000ml = models.PositiveSmallIntegerField("1,000 ml doses", null=True, blank=True)
+    issues = models.BooleanField("issues observed", null=True, blank=True)
+    comments = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.date:%d %b %Y}"
+
+
+class MeterReading(models.Model):
+    class Meter(models.TextChoices):
+        GAS = "gas", "Gas (m³)"
+        FEED = "feed", "Feed water (m³)"
+        SOFTENED = "softened", "Softened water (m³)"
+        ELECTRICITY = "electricity", "Electricity (kWh)"
+
+    class Stage(models.TextChoices):
+        # In the order they are taken.
+        START = "start", "Start"
+        LIGHT_UP = "light_up", "Light up"
+        POST_CIRCULATING = "post_circulating", "Post-circulating"
+        PRE_BLOWDOWN = "pre_blowdown", "Pre-blowdown"
+        POST_BLOWDOWN = "post_blowdown", "Post-blowdown"
+        STOP = "stop", "Stop"
+
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="readings")
+    meter = models.CharField(max_length=20, choices=Meter)
+    stage = models.CharField(max_length=20, choices=Stage)
+    value = models.DecimalField(max_digits=12, decimal_places=4)
+    original_value = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True, help_text="What was recorded, if corrected."
+    )
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["day", "meter", "stage"], name="one_reading_per_stage")
+        ]
+
+    def __str__(self):
+        return f"{self.get_meter_display()} {self.get_stage_display()}"
+
+
+class EngineRun(models.Model):
+    class Kind(models.TextChoices):
+        RUN = "run", "Run"
+        TEST = "test", "Test"
+
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="engine_runs")
+    engine = models.ForeignKey(Engine, on_delete=models.PROTECT)
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    kind = models.CharField(max_length=10, choices=Kind, default=Kind.RUN)
+
+    class Meta:
+        ordering = ["start"]
+        constraints = [models.CheckConstraint(condition=Q(end__gt=F("start")), name="engine_run_in_order")]
+
+
+class BurnerPeriod(models.Model):
+    """Burner on and off times written on the sheet, usually for a warm-up."""
+
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="burner_periods")
+    on = models.DateTimeField()
+    off = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["on"]
+
+
+class LogEntry(models.Model):
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="log")
+    time = models.DateTimeField(null=True, blank=True)
+    text = models.TextField(blank=True)
+    boiler_psi = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    line_psi = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name_plural = "log"
+
+
+class Check(models.Model):
+    class Group(models.TextChoices):
+        PRESTART = "prestart", "Prestart"
+        OPERATING = "operating", "Operating"
+        SHUTDOWN = "shutdown", "Shutdown"
+
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="checks")
+    group = models.CharField(max_length=10, choices=Group)
+    name = models.CharField(max_length=100)
+    result = models.CharField(max_length=50, blank=True, help_text="As written. Empty if the box is blank.")
+
+    class Meta:
+        ordering = ["pk"]
+
+
+class Crew(models.Model):
+    day = models.ForeignKey(OperatingDay, on_delete=models.CASCADE, related_name="crew")
+    role = models.CharField(max_length=50)
+    name = models.CharField(max_length=100)
+    trainee = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name_plural = "crew"
+
+
+class HistoricDay(models.Model):
+    """Daily totals for the boilers used before December 2023."""
+
+    date = models.DateField()
+    boiler = models.CharField(max_length=50)
+    hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    gas_m3 = models.DecimalField("gas (m³)", max_digits=10, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-date"]
+        constraints = [models.UniqueConstraint(fields=["date", "boiler"], name="one_historic_day")]
+
+
+class SheetDraft(models.Model):
+    """A paper sheet as read from its scan. It reaches the live tables only when a person approves it."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Waiting for approval"
+        APPROVED = "approved", "Approved"
+
+    date = models.DateField(editable=False)
+    payload = models.JSONField("contents")
+    status = models.CharField(max_length=10, choices=Status, default=Status.DRAFT, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True, blank=True, editable=False)
+    approved_by = models.ForeignKey(
+        "auth.User", on_delete=models.PROTECT, null=True, blank=True, editable=False
+    )
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+
+    def __str__(self):
+        return f"Sheet for {self.date:%d %b %Y}"

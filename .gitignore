@@ -15,3 +15,4 @@ server/backup/
 server/grafana-data/
 server/staticfiles/
 !server/data/tariffs.csv
+!server/data/corrections.csv

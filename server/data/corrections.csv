@@ -1,0 +1,8 @@
+source,date,field,old,new,reason
+spreadsheet,2024-03-30,electricity stop,258,311,Next day starts at 311. 258 would mean 1 kWh for a steam day.
+spreadsheet,2025-09-19,softened start,256.033,256.671,Below the previous day's end of 256.671.
+historic,2026-04-03,date,2026-04-03,2016-04-03,Listed between February and April 2016.
+workbook,2024-02-24,gas stop,239340,239240,Spreadsheet has 239240. The next reading is 239285.4.
+workbook,2024-03-20,date,2024-03-20,2024-10-20,Holds the readings for 20 October 2024.
+workbook,2024-06-19,date,2024-06-19,2024-06-14,Same readings as 14 June 2024 in the spreadsheet.
+workbook,2024-06-24,date,2024-06-24,2024-05-24,The gas reading is the one from 24 May 2024.
