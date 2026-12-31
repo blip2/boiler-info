@@ -16,6 +16,10 @@ Copy the `.tar.gz` to the server and test it there. This compares the number of 
 `--keep` leaves the restored copy running for step 4. The backup contains access tokens, so keep it private.
 Also run `./export-grafana.py` on the Pi and review the result.
 
+If the restored counts are **higher**, nothing is missing. InfluxDB's restore brings back readings that were deleted from the original.
+Find the days that differ by counting each day in both copies, then delete those readings from the restored copy before step 4.
+If they are **lower**, stop: the backup is incomplete.
+
 ## 2. Replace the InfluxDB token
 
 Do this after the backup. On the Pi:
