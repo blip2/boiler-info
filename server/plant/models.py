@@ -83,15 +83,19 @@ class Tariff(models.Model):
         null=True, blank=True, help_text="Last day this rate applies. Leave empty if still in force."
     )
     unit_rate = models.DecimalField("unit rate (p/kWh)", max_digits=8, decimal_places=4)
+    night_rate = models.DecimalField(
+        "night rate (p/kWh)", max_digits=8, decimal_places=4, null=True, blank=True,
+        help_text="Electricity only. Leave empty if one rate applies all day.",
+    )
     climate_levy = models.DecimalField(
         "climate change levy (p/kWh)", max_digits=8, decimal_places=4, default=0
     )
     standing_charge = models.DecimalField(
         "standing charge (p/day)", max_digits=10, decimal_places=4, default=0,
-        help_text="Recorded for reference. Not included in the cost of a steaming day.",
+        help_text="All fixed charges, for reference. Not included in the cost of a steaming day.",
     )
     vat_percent = models.DecimalField("VAT (%)", max_digits=5, decimal_places=2, default=5)
-    notes = models.CharField(max_length=200, blank=True, help_text="For example, the bill it came from.")
+    notes = models.CharField(max_length=300, blank=True, help_text="For example, the bill it came from.")
 
     class Meta:
         ordering = ["fuel", "-valid_from"]

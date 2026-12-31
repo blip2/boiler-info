@@ -16,5 +16,7 @@ class DeviceAdmin(admin.ModelAdmin):
 
 @admin.register(Tariff)
 class TariffAdmin(admin.ModelAdmin):
-    list_display = ["fuel", "valid_from", "valid_to", "unit_rate", "climate_levy", "vat_percent", "notes"]
+    list_display = [
+        "fuel", "valid_from", "valid_to", "unit_rate", "night_rate", "climate_levy", "vat_percent", "notes",
+    ]
     list_filter = ["fuel"]

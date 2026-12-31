@@ -19,6 +19,7 @@ class Command(BaseCommand):
         with file.open(newline="") as f:
             for row in csv.DictReader(f):
                 row["valid_to"] = row["valid_to"] or None
+                row["night_rate"] = row["night_rate"] or None
                 if Tariff.objects.filter(fuel=row["fuel"], valid_from=row["valid_from"]).exists():
                     self.stdout.write(f"Already there: {row['fuel']} from {row['valid_from']}")
                     continue

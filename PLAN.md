@@ -152,6 +152,13 @@ Bills use m³ × 1.02264 × calorific value ÷ 3.6. The calorific value changes 
 39.0 to 39.6, or 11.08 to 11.25 kWh per m³. The spreadsheet uses a fixed 11.1868. Store the value by date
 from bills, using 39.2 where there is none.
 
+## Electricity costs
+
+Tariffs hold separate day and night rates. The night rate ran from midnight to 06:00 on the contract to November 2025: this matches
+the April 2024 bill exactly against the half-hourly file. Check the hours for the contract from December 2025.
+Cost electricity by time of use from the Pi's meter readings, and use the day rate where only sheet readings exist.
+Fixed charges are recorded but not added to the cost of a steaming day.
+
 ## Shared gas meter
 
 One gas meter supplies the boiler, the heating and the café kitchen.
