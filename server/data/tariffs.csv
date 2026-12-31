@@ -1,5 +1,6 @@
 fuel,valid_from,valid_to,unit_rate,night_rate,climate_levy,standing_charge,vat_percent,notes
 gas,2023-10-01,2024-10-31,4.052,,0,110,5,From bills. May have started before October 2023.
 gas,2024-11-01,2027-10-31,6.054,,0,146.37,5,Fixed 36-month contract. Rate and VAT confirmed from bills; no levy because the supply is certified non-commercial.
-electricity,2023-12-01,2025-11-30,27.002,19.199,0.775,1611.24,20,"As billed April 2024 to May 2025; start date assumed. Change VAT and levy if rebilled. Fixed: 885.15p/day, 112 kVA at 4.164p, metering £79/month. Night is midnight to 06:00."
-electricity,2025-12-01,2027-11-30,21.86,16.99,0,2197.66,0,"Rates from the November 2026 bill, which shows no VAT or levy. Fixed: 817.36p/day, 112 kVA at 10.63p, data 53.3p/day, metering £41.50/month. Night hours not confirmed."
+electricity,2023-12-01,2025-11-30,27.002,19.199,0.775,1611.24,20,"Rates from the contract, VAT and levy as billed. Change VAT and levy if rebilled. Fixed: 885.15p/day, 112 kVA at 4.164p, metering £79/month. Night is midnight to 06:00."
+electricity,2025-12-01,2026-03-31,21.86,16.99,0,1912.06,5,"From the December 2025 bill. End date assumed: capacity rose from 8.08p to 10.63p per kVA by July 2026. Fixed: 817.36p/day, 112 kVA at 8.08p, data 53.3p/day, metering £41.50/month. Night hours not confirmed."
+electricity,2026-04-01,2027-11-30,21.86,16.99,0,2197.66,5,"From the July and November 2026 bills. November showed 0% VAT, which is being queried. Fixed: 817.36p/day, 112 kVA at 10.63p, data 53.3p/day, metering £41.50/month. Night hours not confirmed."

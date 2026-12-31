@@ -154,8 +154,8 @@ from bills, using 39.2 where there is none.
 
 ## Electricity costs
 
-Tariffs hold separate day and night rates. The night rate ran from midnight to 06:00 on the contract to November 2025: this matches
-the April 2024 bill exactly against the half-hourly file. Check the hours for the contract from December 2025.
+Tariffs hold separate day and night rates. On the contract to November 2025, night was midnight to 06:00. Check the
+hours for the contract from December 2025. Its capacity charge has already risen once, so check fixed charges each April.
 Cost electricity by time of use from the Pi's meter readings, and use the day rate where only sheet readings exist.
 Fixed charges are recorded but not added to the cost of a steaming day.
 

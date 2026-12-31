@@ -107,12 +107,15 @@ class TariffTests(TestCase):
                 "SELECT pounds_per_kwh, pounds_per_kwh_night FROM public_data.tariff"
                 " WHERE fuel = 'electricity' ORDER BY valid_from"
             )
-            old, new = c.fetchall()
+            old, *new = c.fetchall()
             c.execute("SELECT count(*) FROM public_data.tariff WHERE fuel = 'gas' AND pounds_per_kwh_night IS NULL")
             self.assertEqual(c.fetchone()[0], 2)
         self.assertAlmostEqual(float(old[0]), 0.333324)  # (27.002 + 0.775) + 20%
         self.assertAlmostEqual(float(old[1]), 0.239688)
-        self.assertEqual([float(x) for x in new], [0.2186, 0.1699])
+        self.assertEqual(len(new), 2)
+        for day, night in new:
+            self.assertAlmostEqual(float(day), 0.22953)  # 21.86 + 5%, no levy
+            self.assertAlmostEqual(float(night), 0.178395)
 
     def test_load_tariffs_keeps_later_edits(self):
         call_command("load_tariffs", stdout=io.StringIO())
