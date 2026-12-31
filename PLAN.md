@@ -146,6 +146,12 @@ Import raw values unchanged, then apply listed corrections, so each one can be t
 | Raw against Usage | Costs differ for the same day, and Raw applies one tariff to every date |
 | Raw, before Nov 2024 | Gas costed at 6.054p/kWh, but bills show 4.052p. Costs are recalculated from the tariffs |
 
+## Gas volume to energy
+
+Bills use m³ × 1.02264 × calorific value ÷ 3.6. With calorific values of 39.2 to 39.3, that is about 11.14 to
+11.16 kWh per m³. The spreadsheet's fixed 11.1868 reads up to 0.5% high. Store the calorific value by date, like tariffs, using
+39.2 where no bill is available.
+
 ## Shared gas meter
 
 One gas meter supplies the boiler, the heating and the café kitchen.
