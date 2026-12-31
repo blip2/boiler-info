@@ -1,0 +1,21 @@
+{% extends "plant/base.html" %}
+{% load static %}
+{% block title %}{{ scan.name }}{% endblock %}
+{% block content %}
+<h1>{{ scan.name }}</h1>
+<p class="hint">{{ scan.page_count }} page{{ scan.page_count|pluralize }}, uploaded {{ scan.uploaded_at|date:"j M Y" }}</p>
+{% if unread %}<p>To have Claude read it, ask: <q>Read the new operations sheets in LMWS boiler data.</q> Or tick the pages for one day and enter them by hand.</p>{% endif %}
+{% if sheets %}<p>Sheets: {% for s in sheets %}<a href="{% url 'sheet' s.pk %}">{{ s.date|date:"j M" }}</a> ({{ s.get_status_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<form action="{% url 'new-sheet' %}">
+  <input type="hidden" name="scan" value="{{ scan.pk }}">
+  <div class="thumbs">
+    {% for p, unread in pages %}
+    <label><img src="{% url 'scan-page' scan.pk p %}" alt="Page {{ p }}" loading="lazy">
+      <span><input type="checkbox" name="page" value="{{ p }}"> Page {{ p }}{% if not unread %} (read){% endif %}</span></label>
+    {% endfor %}
+  </div>
+  <button class="primary">Enter by hand</button>
+</form>
+{% if not sheets %}<form method="post" action="{% url 'delete-scan' scan.pk %}" data-confirm="Delete this scan?">{% csrf_token %}<button class="danger">Delete scan</button></form>
+<script src="{% static 'plant/sheet.js' %}" defer></script>{% endif %}
+{% endblock %}

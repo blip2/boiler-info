@@ -1,0 +1,49 @@
+{% extends "plant/base.html" %}
+{% block content %}
+<section>
+  <h1>Waiting for approval</h1>
+  {% if drafts %}
+  <ul class="cards">
+    {% for s in drafts %}
+    <li><a href="{% url 'sheet' s.pk %}">
+      <strong>{{ s.date|date:"D j M Y" }}</strong>
+      <span>{% if s.contents.day_number %}Day {{ s.contents.day_number }}{% endif %} {{ s.contents.event_type }}</span>
+      <span class="{% if s.to_check %}flag{% else %}hint{% endif %}">{% if s.to_check %}{{ s.to_check }} to check{% else %}Nothing to check{% endif %}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">No drafts. Upload a scan and ask Claude to read it, or enter a sheet by hand.</p>{% endif %}
+  <a class="button" href="{% url 'new-sheet' %}">Enter a sheet by hand</a>
+</section>
+
+<section>
+  <h2>Scans</h2>
+  <form method="post" action="{% url 'upload' %}" enctype="multipart/form-data" class="upload">
+    {% csrf_token %}
+    <label>PDF or photos <input type="file" name="files" multiple required accept="application/pdf,image/jpeg,image/png,image/webp"></label>
+    <button class="primary">Upload</button>
+  </form>
+  {% if scans %}
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Uploaded</th><th>Pages</th><th>Not read yet</th></tr></thead>
+    <tbody>{% for s in scans %}<tr>
+      <td><a href="{% url 'scan' s.pk %}">{{ s.name }}</a></td><td>{{ s.uploaded_at|date:"j M Y" }}</td>
+      <td>{{ s.page_count }}</td><td>{{ s.unread_pages|length }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+
+{% if approved %}
+<section>
+  <h2>Approved</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Day</th><th>Type</th><th>Approved by</th></tr></thead>
+    <tbody>{% for s in approved %}<tr>
+      <td><a href="{% url 'sheet' s.pk %}">{{ s.date|date:"D j M Y" }}</a></td><td>{{ s.contents.day_number }}</td>
+      <td>{{ s.contents.event_type }}</td><td>{{ s.approved_by|default:"" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

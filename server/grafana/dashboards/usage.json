@@ -1,0 +1,845 @@
+{
+  "uid": "boiler-usage",
+  "title": "Usage and cost",
+  "timezone": "Europe/London",
+  "refresh": "",
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "schemaVersion": 41,
+  "tags": [
+    "boiler"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Dashboards",
+      "tags": [
+        "boiler"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": false
+    },
+    {
+      "type": "link",
+      "title": "Enter data",
+      "url": "/ops/",
+      "icon": "external link"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "type",
+        "label": "Type of day",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "boiler-pg"
+        },
+        "query": "SELECT DISTINCT coalesce(event_type, 'Not given') FROM public_data.operating_day ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "refresh": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Operating days",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT count(*) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total cost",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT sum(coalesce(gas_cost, 0) + coalesce(electricity_cost, 0)) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:£",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "Gas and electricity, at the tariff in force on each day, with VAT and without standing charges."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Gas cost per day",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT avg(gas_cost) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:£",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Gas",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT sum(gas_kwh) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "From m³ at a typical calorific value of 39.2."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Electricity",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT sum(electricity_kwh) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Feed water steamed",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT sum(feed_steamed_m3) AS value FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m3",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "Leaves out water circulated while warming up."
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "Cost by month",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_char(date_trunc('month', date), 'Mon YY') AS \"Month\", sum(gas_cost) AS \"Gas\", sum(electricity_cost) AS \"Electricity\" FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type) GROUP BY date_trunc('month', date) ORDER BY date_trunc('month', date)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:£",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Electricity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.7,
+        "groupWidth": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xTickLabelSpacing": 70,
+        "xField": "Month"
+      },
+      "description": "Operating days only."
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Average gas cost by type of day",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT coalesce(event_type, 'Not given') AS \"Type\", avg(gas_cost) AS \"Gas cost\" FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type) GROUP BY 1 HAVING count(gas_cost) > 0 ORDER BY 2 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:£",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas cost"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "none",
+        "showValue": "always",
+        "barWidth": 0.7,
+        "groupWidth": 0.8,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xTickLabelSpacing": 0,
+        "xField": "Type"
+      }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Gas used between operating days",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_char(date_trunc('month', date), 'Mon YY') AS \"Month\", sum(other_gas_m3) AS \"Heating and kitchen\" FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) GROUP BY date_trunc('month', date) ORDER BY date_trunc('month', date)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m3",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Heating and kitchen"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "none",
+        "showValue": "never",
+        "barWidth": 0.7,
+        "groupWidth": 0.8,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xTickLabelSpacing": 70,
+        "xField": "Month"
+      },
+      "description": "Heating and kitchen gas, from one operating day to the next. It is counted in the month of the later day, and is not affected by the type of day."
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Operating days",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT u.date::timestamp AS \"Day\", u.event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", gas_m3 / nullif(b.hours, 0) AS \"Gas per burner hour\", b.hours AS \"Burner\", electricity_kwh AS \"Electricity\", electricity_cost AS \"Electricity cost\", feed_m3 AS \"Feed water\", softened_m3 AS \"Softened water\", treatment_ml AS \"Treatment\", (extract(epoch FROM (u.date + time '06:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"from\", (extract(epoch FROM (u.date + time '20:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"to\" FROM public_data.daily_use u LEFT JOIN (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1) b ON b.date = u.date WHERE $__timeFilter(u.date::timestamp) AND coalesce(event_type, 'Not given') IN ($type) ORDER BY 1 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Day"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:ddd D MMM YYYY"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this day",
+                    "url": "/d/boiler-day?from=${__data.fields.from}&to=${__data.fields.to}"
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "from"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "to"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "prefix:£"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas per burner hour"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 155
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Burner"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Electricity"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatth"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Electricity cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "prefix:£"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Feed water"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Softened water"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Treatment"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "mlitre"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      }
+    }
+  ]
+}

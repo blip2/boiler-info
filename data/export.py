@@ -1,5 +1,7 @@
 # pip install pandas influxdb_client
 
+import os
+
 from influxdb_client import InfluxDBClient
 import pandas as pd
 from datetime import datetime, timedelta
@@ -8,7 +10,7 @@ bucket = "data"
 org = "pi"
 client = InfluxDBClient(
     url="http://localhost:8086",
-    token="9PoWBQdMoza6Rb",
+    token=os.environ["INFLUX_TOKEN"],
     org="pi",
     timeout=30000,
 )

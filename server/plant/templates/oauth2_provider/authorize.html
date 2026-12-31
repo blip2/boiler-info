@@ -1,0 +1,18 @@
+{% extends "plant/base.html" %}
+{% block title %}Connect Claude{% endblock %}
+{% block content %}
+<form method="post" class="panel narrow">
+{% if error %}
+  <h1>Can't connect</h1>
+  <p>{{ error.description|default:error.error }}</p>
+{% else %}
+  <h1>Connect {{ application.name|default:"Claude" }}?</h1>
+  {% csrf_token %}{% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+  <p>It will act as <strong>{{ user.get_username }}</strong> and can:</p>
+  <ul>{% for scope in scopes_descriptions %}<li>{{ scope }}</li>{% endfor %}</ul>
+  <p class="hint">Scans can show names and signatures, and Claude will see them.<br>Access goes back to {{ redirect_uri }}</p>
+  {{ form.non_field_errors }}
+  <div class="actions"><button class="primary" name="allow" value="Authorize">Connect</button><button>Cancel</button></div>
+{% endif %}
+</form>
+{% endblock %}

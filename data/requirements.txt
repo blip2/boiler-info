@@ -1,2 +1,2 @@
-pandas
-influxdb-client
+pandas>=3.1.2,<4
+influxdb-client>=1.50.0,<2

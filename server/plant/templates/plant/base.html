@@ -1,0 +1,25 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{% block title %}Boiler records{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'plant/ops.css' %}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<header>
+  <a class="brand" href="{% url 'home' %}">LMWS boiler records</a>
+  {% if user.is_authenticated %}
+  <nav>
+    <a href="/dashboards">Dashboards</a>
+    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Sign out</button></form>
+  </nav>
+  {% endif %}
+</header>
+<main>
+{% for m in messages %}<p class="message {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

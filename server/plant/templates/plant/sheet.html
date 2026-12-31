@@ -1,0 +1,78 @@
+{% extends "plant/base.html" %}
+{% load static %}
+{% block title %}{% if sheet %}{{ sheet }}{% else %}New sheet{% endif %}{% endblock %}
+{% block body_class %}{% if pages %}wide{% endif %}{% endblock %}
+{% block content %}
+<div class="review">
+{% if pages %}
+<div class="scan" tabindex="0" aria-label="Scan">
+  {% for p in pages %}<img src="{% url 'scan-page' scan.pk p %}" alt="Page {{ p }} of the scan">{% endfor %}
+</div>
+{% endif %}
+<form method="post" id="sheet" class="entry" novalidate>
+  {% csrf_token %}
+  <h1>{% if sheet %}{{ sheet.date|date:"l j F Y" }}{% else %}New sheet{% endif %}</h1>
+  {% if locked %}<p class="message success">Approved{% if sheet.approved_by %} by {{ sheet.approved_by }}{% endif %} on {{ sheet.approved_at|date:"j M Y" }}.</p>
+  {% elif pages %}<p class="hint">Compare each part with the scan. Click the scan to zoom.</p>{% endif %}
+  {% if note %}<p class="message error" role="alert">Not saved. {{ note }}</p>{% elif errors %}<p class="message error" role="alert">{{ errors|join:" " }}</p>{% endif %}
+  {% if warnings and not locked %}<div class="check"><h2>To check</h2><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+  <input type="hidden" name="seen" value="{{ seen }}">
+  {% if not sheet and scan %}<input type="hidden" name="scan" value="{{ scan.pk }}">{% for p in pages %}<input type="hidden" name="page" value="{{ p }}">{% endfor %}{% endif %}
+  <input type="hidden" name="form_version" value="{{ c.form_version|default:'' }}">
+  <fieldset {% if locked %}disabled{% endif %}>
+  <div class="fields">
+    <label>Date <input type="date" name="date" value="{{ c.date|default:'' }}" required></label>
+    <label>Last date, if several <input type="date" name="end_date" value="{{ c.end_date|default:'' }}"></label>
+    <label>Day of operation <input name="day_number" inputmode="numeric" value="{{ c.day_number|default_if_none:'' }}"></label>
+    <label>Type <select name="event_type"><option value=""></option>{% for t in event_types %}<option{% if t.name|lower == c.event_type|lower %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="full">Title <input name="title" value="{{ c.title|default:'' }}" maxlength="200"></label>
+  </div>
+
+  <h2>Meter readings (m³)</h2>
+  <div class="meters">
+    {% for m in meters %}
+    <div><h3>{{ m.label }}</h3>
+      {% if m.before %}<p class="hint">{{ m.before.value }} on {{ m.before.date|date:"j M Y" }}</p>{% endif %}
+      {% for stage, label, value in m.stages %}<label>{{ label }} <input class="digits" inputmode="decimal" name="reading-{{ m.name }}-{{ stage }}" value="{{ value|default_if_none:'' }}"></label>{% endfor %}
+      {% if m.after %}<p class="hint">{{ m.after.value }} on {{ m.after.date|date:"j M Y" }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <h2>Engine times</h2>
+  <div class="scroll"><div id="grid" data-engines="{{ engines|join:'|' }}" aria-hidden="true"></div></div>
+  <div class="rows" id="runs">
+    {% for r in runs %}{% include "plant/run.html" %}{% endfor %}
+    <template>{% include "plant/run.html" with r=None %}</template>
+  </div>
+  {% if not locked %}<button type="button" data-add="runs">Add a run</button>{% endif %}
+
+  <h2>Log</h2>
+  <div class="rows" id="log">
+    {% for r in log %}{% include "plant/log.html" %}{% endfor %}
+    <template>{% include "plant/log.html" with r=None %}</template>
+  </div>
+  {% if not locked %}<button type="button" data-add="log">Add a line</button>{% endif %}
+
+  <h2>Water treatment and comments</h2>
+  <div class="fields">
+    <label>70 ml doses <input name="treatment_70ml" inputmode="numeric" value="{{ c.treatment_70ml|default_if_none:'' }}"></label>
+    <label>1,000 ml doses <input name="treatment_1000ml" inputmode="numeric" value="{{ c.treatment_1000ml|default_if_none:'' }}"></label>
+    <label class="full">Comments <textarea name="comments" rows="3">{{ c.comments|default:'' }}</textarea></label>
+    <label class="full">Hard to read, one per line. Remove each one once you've checked it.<textarea name="unclear" rows="3">{{ unclear }}</textarea></label>
+  </div>
+  </fieldset>
+  {% if not locked %}
+  <div class="actions sticky">
+    {# Save comes first, because pressing Enter uses the first button. #}
+    <button {% if not sheet %}class="primary"{% endif %} name="do" value="save">Save draft</button>
+    {% if sheet %}<button class="primary" name="do" value="approve">Approve</button>{% endif %}
+    {% if sheet %}<button class="danger" formaction="{% url 'discard-sheet' sheet.pk %}" data-confirm="Discard this draft?">Discard</button>{% endif %}
+  </div>
+  {% else %}
+  <div class="actions"><button formaction="{% url 'correct-sheet' sheet.pk %}">Correct this sheet</button></div>
+  {% endif %}
+</form>
+</div>
+<script src="{% static 'plant/sheet.js' %}" defer></script>
+{% endblock %}

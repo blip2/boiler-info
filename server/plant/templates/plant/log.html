@@ -1,0 +1,8 @@
+<div class="row line">
+  <input name="log-time" aria-label="Time" placeholder="Time" value="{{ r.time|default:'' }}">
+  <input name="log-text" aria-label="What happened" placeholder="What happened" value="{{ r.text|default:'' }}">
+  <input name="log-boiler_psi" aria-label="Boiler psi" placeholder="Boiler psi" inputmode="decimal" value="{{ r.boiler_psi|default_if_none:'' }}">
+  <input name="log-line_psi" aria-label="Line psi" placeholder="Line psi" inputmode="decimal" value="{{ r.line_psi|default_if_none:'' }}">
+  <input type="hidden" name="log-date" value="{{ r.date|default:'' }}">
+  <button type="button" class="link" data-remove aria-label="Remove this line">Remove</button>
+</div>

@@ -1,0 +1,143 @@
+# Moving the boiler data to the server
+
+Covers stages 1 to 5 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
+
+## 1. Back up InfluxDB
+
+On the Pi, in this repo's folder, with enough free disk space for a copy of `influxdb/`:
+
+    git pull
+    ./scripts/backup-influx.sh
+
+Copy the `.tar.gz` to the server and test it there. This compares the number of readings per sensor:
+
+    ./scripts/check-influx-backup.sh influx-DATE.tar.gz --keep
+
+`--keep` leaves the restored copy running for step 4. The backup contains access tokens, so keep it private.
+Also run `./export-grafana.py` on the Pi and review the result.
+
+## 2. Replace the InfluxDB token
+
+Do this after the backup. On the Pi:
+
+    docker exec -it influxdb influx auth list -t CURRENT_TOKEN
+    docker exec -it influxdb influx auth create --all-access --org pi -t CURRENT_TOKEN
+
+1. Put the new token in `.env` as `DOCKER_INFLUXDB_INIT_ADMIN_TOKEN`, then run `docker compose up -d poll`.
+2. Put it in Grafana's InfluxDB data source too.
+3. Check that the dashboards still update.
+4. Delete the old token: `influx auth delete --id OLD_ID -t NEW_TOKEN`.
+
+## 3. Start the server stack
+
+    cd server
+    cp example.env .env      # set every "changeme"; use different passwords
+    docker compose up -d --build
+    docker compose exec app python manage.py createsuperuser
+    docker compose exec app python manage.py load_tariffs
+    docker compose exec app python manage.py device_token boiler-pi   # shown once
+
+In the Apache site for `boiler.blip2.net`, add these **above** the existing `ProxyPass /` line, so only
+the app goes to the new stack:
+
+    RequestHeader set X-Forwarded-Proto "https"
+    ProxyPreserveHost On
+    ProxyPass /ops/ http://127.0.0.1:9231/ops/
+    ProxyPassReverse /ops/ http://127.0.0.1:9231/ops/
+    ProxyPass /.well-known/oauth- http://127.0.0.1:9231/.well-known/oauth-
+
+This needs `mod_headers`. Reload Apache, then sign in at <https://boiler.blip2.net/ops/>. Tariffs are entered
+under Admin, one entry per date range.
+
+To see the new Grafana before the switch: `ssh -L 9231:127.0.0.1:9231 SERVER`, then <http://localhost:9231/>.
+
+## 4. Load the history
+
+With the restored copy from step 1 running on the server, and TOKEN as printed by the check script:
+
+    docker network connect server_default influx-restore
+    docker compose exec -e INFLUX_TOKEN=TOKEN app \
+      python manage.py import_influx --url http://influx-restore:8086 --org check
+
+It can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
+the full detail. When finished: `docker rm -fv influx-restore`.
+
+## 5. Send from the Pi
+
+In the Pi's `.env`:
+
+    INGEST_URL=https://boiler.blip2.net/ops/api/ingest/
+    INGEST_TOKEN=token from step 3
+
+    docker compose up -d --build poll
+    docker compose logs -f poll
+
+"Can't send readings" means it is queueing and will retry. The Pi still writes to InfluxDB as before. To go
+back, empty `INGEST_URL` and run `docker compose up -d poll`.
+
+Readings taken between the backup and this step are only in InfluxDB. Repeat steps 1 and 4 to fill the gap.
+
+## 6. Load the spreadsheet
+
+Do this after step 4, so that handwritten electricity readings are used only where the Pi has none.
+
+Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`, along with the older
+"Steam plant operation logs data" workbook as `logs.xlsx`. Then:
+
+    docker compose cp sheet.xlsx app:/tmp/ && docker compose cp logs.xlsx app:/tmp/
+    docker compose exec app python manage.py import_history /tmp/sheet.xlsx --workbook /tmp/logs.xlsx
+
+This does not change either file. Repeat it with a fresh download to add new days. Days already loaded are never
+changed; differences are listed instead. Corrections to known mistakes are in `server/data/corrections.csv`.
+
+## 7. Connect Claude
+
+In Claude, open Settings > Connectors, add a custom connector with the address `https://boiler.blip2.net/ops/mcp`, and sign in
+with your account for this site when asked. The account needs the "add sheet" and "change sheet" permissions, or
+superuser status.
+
+Claude can then look at uploaded scans, submit drafts and query the public data. It cannot approve anything. Only Claude can
+connect, because the server accepts no other client. To disconnect it, delete its access and refresh tokens in the admin site.
+
+If it won't connect, check that <https://boiler.blip2.net/.well-known/oauth-protected-resource/ops/mcp> shows JSON. If not, the
+`/.well-known/oauth-` line is missing from Apache.
+
+## 8. Add paper sheets
+
+1. Upload the scan at <https://boiler.blip2.net/ops/>. One PDF can hold several days.
+2. Ask Claude: "Read the new operations sheets in LMWS boiler data." Or tick the pages for a day and enter it by hand.
+3. Open each draft, compare it with the scan, correct it and press Approve. This replaces what the spreadsheet had for the
+   same meters on that date.
+
+Always check the engine times by eye. An approved sheet can be corrected later: "Correct this sheet" starts a new draft.
+
+Checks, crew and signatures are not recorded. Add new event types and engines in the admin site.
+
+## 9. Switch the dashboards over
+
+Compare the new dashboards with the old ones first, using the `ssh -L` tunnel from step 3. Then, in the Apache site, replace the
+target of the existing `ProxyPass /` and `ProxyPassReverse /` lines with `http://127.0.0.1:9231/` and reload. To go back, restore the
+old target. Links to individual old dashboards will stop working.
+
+Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
+export the JSON and replace the file. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
+
+## Daily tasks
+
+Ofelia runs `python manage.py dailytasks` once a day: it thins old readings and clears expired sign-ins. Set the number of days
+kept in full with `FULL_DETAIL_DAYS` in `.env`.
+
+Ofelia finds jobs in every container on the host that has its labels, so only one should run. **If saor's is already running
+on this server, set `COMPOSE_PROFILES=` to nothing in `.env`** before starting the stack. If a second one runs, jobs run twice. After
+adding or changing a job, restart Ofelia and check that its log lists `server-dailytasks`.
+
+## Backups of the new database
+
+Dumps are written nightly to `server/backup/`. Copy that folder and `server/media/`, which holds the scans, off the server. To
+restore a dump, start the stack with an empty database folder and the app stopped, create the login with `CREATE ROLE grafana;`,
+load the dump, then start the app.
+
+## Tests
+
+    python -m unittest test_outbox
+    cd server && SECRET_KEY=test DEBUG=1 python manage.py test   # needs PostgreSQL; see POSTGRES_* in settings

@@ -1,0 +1,8 @@
+<div class="row run">
+  <select name="run-engine" aria-label="Engine"><option value=""></option>{% for e in engines %}<option{% if e == r.engine %} selected{% endif %}>{{ e }}</option>{% endfor %}{% if r.engine and r.engine not in engines %}<option selected>{{ r.engine }}</option>{% endif %}</select>
+  <input name="run-start" aria-label="Start" placeholder="Start" value="{{ r.start|default:'' }}">
+  <input name="run-end" aria-label="End" placeholder="End" value="{{ r.end|default:'' }}">
+  <select name="run-kind" aria-label="Run or test"><option value="run">Run</option><option value="test"{% if r.kind == "test" %} selected{% endif %}>Test</option></select>
+  <input type="hidden" name="run-date" value="{{ r.date|default:'' }}">
+  <button type="button" class="link" data-remove aria-label="Remove this run">Remove</button>
+</div>
