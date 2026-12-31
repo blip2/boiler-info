@@ -34,6 +34,7 @@ Do this after the backup. On the Pi:
     cp example.env .env      # set every "changeme"; use different passwords
     docker compose up -d --build
     docker compose exec app python manage.py createsuperuser
+    docker compose exec app python manage.py load_tariffs
     docker compose exec app python manage.py device_token boiler-pi   # shown once
 
 In the Apache site for `boiler.blip2.net`, add these **above** the existing `ProxyPass /` line, so only

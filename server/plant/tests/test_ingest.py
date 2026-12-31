@@ -1,8 +1,10 @@
+import io
 import json
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase
 
@@ -97,6 +99,15 @@ class TariffTests(TestCase):
         with connection.cursor() as c:
             c.execute("SELECT pounds_per_kwh FROM public_data.tariff")
             self.assertAlmostEqual(float(c.fetchone()[0]), 0.063567, places=6)
+
+    def test_load_tariffs_keeps_later_edits(self):
+        call_command("load_tariffs", stdout=io.StringIO())
+        gas = Tariff.objects.get(fuel="gas", valid_from=date(2024, 11, 1))
+        self.assertEqual((gas.unit_rate, gas.valid_to), (Decimal("6.054"), date(2027, 10, 31)))
+        Tariff.objects.filter(pk=gas.pk).update(vat_percent=20)
+        call_command("load_tariffs", stdout=io.StringIO())
+        gas.refresh_from_db()
+        self.assertEqual(gas.vat_percent, 20)
 
 
 class ParseTimeTests(TestCase):
