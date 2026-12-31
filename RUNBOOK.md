@@ -56,9 +56,10 @@ With the restored copy from step 1 running on the server, and TOKEN as printed b
 
     docker network connect server_default influx-restore
     docker compose exec -e INFLUX_TOKEN=TOKEN app \
-      python manage.py import_influx boiler-pi --url http://influx-restore:8086 --org check
+      python manage.py import_influx --url http://influx-restore:8086 --org check
 
-It can safely be repeated. When finished: `docker rm -fv influx-restore`.
+It can safely be repeated. Readings over a week old are thinned as they are loaded, and the Pi and the backup keep
+the full detail. When finished: `docker rm -fv influx-restore`.
 
 ## 5. Send from the Pi
 
@@ -77,6 +78,8 @@ Readings taken between the backup and this step are only in InfluxDB. Repeat ste
 
 ## 6. Load the spreadsheet
 
+Do this after step 4, so that handwritten electricity readings are used only where the Pi has none.
+
 Save the Google Sheet with File > Download > Microsoft Excel, and copy it to `server/` as `sheet.xlsx`, along with the older
 "Steam plant operation logs data" workbook as `logs.xlsx`. Then:
 
@@ -92,32 +95,36 @@ Claude reads the scan and writes it as JSON. Load it as a draft, using your file
 
     docker compose exec -T app python manage.py add_sheet - < day.json
 
-It lists anything that doesn't fit the days around it. Open the draft in the admin site under "Sheet drafts", compare it with
+It lists anything that doesn't fit the days around it. Open the draft in the admin site under "Sheets", compare it with
 the scan, correct it if needed and save. Then select it in the list and choose "Approve and add to the records". This
-replaces what the spreadsheet had for that date, apart from electricity.
+replaces what the spreadsheet had for the same meters on that date.
 
-Do not commit these files, because they hold names. Every field except `date` is optional:
+Do not commit these files, because comments can name people. Every field except `date` is optional:
 
     {
-      "date": "2026-10-24", "end_date": null, "day_number": 131, "kind": "steam_up",
-      "description": "", "form_version": "V1.7", "inspected_by": "",
-      "prestart_checks": {"Gas valve open": "yes"}, "operating_checks": {}, "shutdown_checks": {},
+      "date": "2026-10-24", "end_date": null, "day_number": 131, "event_type": "Steam up",
+      "title": "", "form_version": "V1.7",
       "readings": {
         "gas": {"start": 303286.8, "stop": 303812.8},
         "feed": {"start": 3966.632, "post_circulating": null, "pre_blowdown": 3972.959, "post_blowdown": 3973.586},
         "softened": {"start": 465.068, "pre_blowdown": 469.776, "post_blowdown": 470.377}
       },
       "engine_runs": [{"engine": "Bull", "start": "14:00", "end": "14:30", "kind": "run"}],
-      "burner": [{"on": "12:25", "off": "12:37"}],
-      "log": [{"time": "09:50", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}],
-      "treatment_70ml": null, "treatment_1000ml": null, "issues": false, "comments": "",
-      "crew": [{"role": "Rotative", "name": "", "trainee": false}],
+      "log": [
+        {"time": "09:20", "text": "Burner on"},
+        {"time": "09:50", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}
+      ],
+      "treatment_70ml": 3, "treatment_1000ml": null, "comments": "",
       "unclear": ["Anything hard to read, for the approver to check"]
     }
 
-Kinds are `steam_up`, `warm_up`, `hire`, `special_event`, `special_run` and `other`. Add new engines in the admin site.
+`treatment_70ml` and `treatment_1000ml` are the tallies on the form. An engine run's `kind` is `run` or `test`. Times before
+04:00 mean after midnight. Leave out checks, crew and signatures. Add new event types and engines in the admin site.
 
 ## Backups of the new database
+
+Readings are thinned nightly by the `tasks` container; `docker compose logs tasks` shows how many were removed. Set the
+number of days kept in full with `FULL_DETAIL_DAYS` in `.env`.
 
 Dumps are written nightly to `server/backup/`. Copy that folder off the server. To restore one, start the stack
 with an empty database folder and the app stopped, create the login with `CREATE ROLE grafana;`, load the dump,

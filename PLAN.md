@@ -35,14 +35,14 @@ the Looker Studio report's data source.
 The overlap is the other way round: burner hours, pump hours
 and starts in the sheet are quantities the Pi data can produce. They should be recalculated, not imported.
 
-**Volume is small.** The Pi records roughly 600-700 hours a year, apparently only while the plant
-is powered. That is about 2 million rows a year.
+**Volume is modest.** In 2026 the Pi logged on 46 days, about every 1.3 seconds. That is about 34 million values a
+year, or 2.7 GB. After thinning (see below) it is about 4 million values and 330 MB.
 
 ## Platform
 
 | | Recommended | Alternative | Why not the alternative |
 |---|---|---|---|
-| Database | PostgreSQL 18 | TimescaleDB | Not needed at this volume, and complicates restores. It is an extension, so can be added later |
+| Database | PostgreSQL 18 | TimescaleDB | Smaller still (about 180 MB a year), but its compression is not open source, and it complicates restores and upgrades |
 | | | Keep InfluxDB 2, add Postgres | Smallest change, with built-in Pi replication, but leaves two databases and awkward joins |
 | Data entry | Django + HTMX | NocoDB, Baserow or Directus | Quick for tables; poor fit for the engine grid, meter continuity checks and draft approval |
 | Dashboards | Grafana | Metabase | Better for ad hoc tables, weaker for live data and alerts. Can be added later on the same database |
@@ -53,24 +53,45 @@ mounts, web port on `127.0.0.1`, Apache for TLS.
 
 ## Data model
 
-- **telemetry**: one row per timestamp and device, one column per sensor.
-- **operating_day**: date, day number, type (warm-up, steam up, hire, special, test), description.
-- **report**: one per sheet, with form version, scan, status (draft/approved), who entered and approved it.
-- **meter**, **meter_reading**: gas, feed, softened water, electricity. Each reading has a stage (start,
-  post-circulating, pre-blowdown, post-blowdown, stop), its source and a quality flag. Meter
-  replacements are recorded (the softened-water meter restarted near zero in May 2024).
-- **engine**, **engine_run**: start, end, kind (run, test). Engines are rows, so adding one needs no code.
-- **log_entry**: time, text, boiler psi, line psi, valve position. **burner_cycle**: on/off times.
-- **check_result**, **treatment_dose**, **water_test**, **issue**.
-- **crew**: drivers and trainees. Private.
+Every number is a timestamped row in one key-value table, whether it came from the Pi, a paper sheet or the spreadsheet.
+Adding a sensor, meter or engine needs a row in the admin site, not a code change.
+
+- **reading**: `series, ts, value, quality`. The key is `(series, ts)`, with one partition a year. Quality is 0 for measured,
+  1 if the time is estimated and 2 if the value was corrected. On and off are 1 and 0.
+- **asset**: a boiler, engine or meter.
+- **series**: one quantity of an asset, with its unit, whether it is public, and the name the Pi sends it under. Its
+  kind says how to add it up:
+
+  | Kind | Meaning | Examples |
+  |---|---|---|
+  | gauge | The value at a moment | Pressure, temperature, kW |
+  | counter | A running total | Gas, water and electricity meters |
+  | state | On or off | Burner, feed pump, engine running |
+  | amount | A quantity to add up | Water treatment, circulated water, the older boilers' daily totals |
+
+- **log_entry**: time and text. Burner times, valve changes, test runs, comments and corrections. Always private.
+- **event_type**, **operating_day**: what a day was for. Readings are matched to it by time, from 04:00 to 04:00.
+- **sheet**: a paper sheet as read, waiting for approval or approved.
 - **tariff**: unit rates, levy and VAT for a range of dates, entered from bills. Overlapping ranges are refused,
   and costs use the rate in force on the day.
 
+Checks, crew and the inspector's name are not recorded.
+
+**Full detail for a week, then changes only.** Each night, readings older than `FULL_DETAIL_DAYS` are reduced to those that
+moved by more than the series' tolerance, at least one a minute, and the last before any gap. On 24 October 2026
+this kept 12% of the values. Burner time, pump time and energy use were unchanged. Because the kept readings are unevenly
+spaced, work out energy from the meter reading, not from an average of kW.
+
+**Engine strokes later.** Add an `amount` series called "Strokes" to the engine, and send 1 for each stroke (or 10 for a
+batch of ten). Strokes and sheet times can cover the same day. A view that works out running time from strokes should
+be added when there is a sensor. Repeated doses of water treatment already work the same way.
+
+**Meter reading times.** Sheets do not say when meters were read. The first and last times on the sheet are used, or 09:00
+and 16:30, and the readings are marked as estimated. Handwritten electricity readings are kept only for
+days when the Pi has none.
+
 Usage, cost and efficiency are calculated in views and never typed in. Circulating water is separated from
 steaming feed: a warm-up can put 30-70 m³ through the feed meter without making steam.
-
-New fields: engine run periods, burner cycles, pressure log, checks, dosing, issues, crew, blowdown volume.
-With the metering notes, engine run periods also allow estimated steam use per engine.
 
 ## Getting sheets in
 
@@ -132,7 +153,7 @@ copied from it into the sheet are low too.
 
 ## Clean-up during import
 
-The importer applies the corrections in `server/data/corrections.csv` and keeps the original value beside each corrected reading.
+The importer applies the corrections in `server/data/corrections.csv` and notes the original value in the log.
 Burner and pump figures are not imported, because the Pi's data gives them.
 
 | Where | Problem |
@@ -141,7 +162,7 @@ Burner and pump figures are not imported, because the Pi's data gives them.
 | Raw, 30 Mar 2024 end | Electricity 258; the next reading suggests 311 |
 | Raw, 23 Nov 2024 | Feed pump hours and both start counts repeat the previous day |
 | Raw, 18-19 Sep 2025 | Softened water starts on the 19th below the previous day's end |
-| Raw, from Oct 2024 | Electricity readings rounded to 10 kWh. The daily use typed beside them is precise, so it is kept |
+| Raw, from Oct 2024 | Electricity readings rounded to 10 kWh. The daily use typed beside them is precise, so it sets the end reading |
 | Logs workbook, 19 Jun 2024 | Holds the readings for 14 Jun 2024 |
 | Logs workbook, 24 Jun 2024 | Holds the gas reading for 24 May 2024 |
 | Logs workbook, 20 Mar 2024 | Holds the readings for 20 Oct 2024 |

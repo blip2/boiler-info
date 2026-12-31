@@ -36,7 +36,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT pressure FROM public_data.telemetry WHERE $__timeFilter(ts) AND pressure IS NOT NULL ORDER BY ts DESC LIMIT 1"
+          "rawSql": "SELECT value FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'pressure' AND $__timeFilter(ts) ORDER BY ts DESC LIMIT 1"
         }
       ],
       "options": {
@@ -82,7 +82,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT temp1 FROM public_data.telemetry WHERE $__timeFilter(ts) AND temp1 IS NOT NULL ORDER BY ts DESC LIMIT 1"
+          "rawSql": "SELECT value FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'shell_temperature' AND $__timeFilter(ts) ORDER BY ts DESC LIMIT 1"
         }
       ],
       "options": {
@@ -128,7 +128,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE running), 0) FROM public_data.boiler_state WHERE $__timeFilter(ts)"
+          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE \"on\"), 0) FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts)"
         }
       ],
       "options": {
@@ -174,7 +174,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE feedpump), 0) FROM public_data.boiler_state WHERE $__timeFilter(ts)"
+          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE \"on\"), 0) FROM public_data.state WHERE asset = 'Feed pump' AND key = 'running' AND $__timeFilter(ts)"
         }
       ],
       "options": {
@@ -220,7 +220,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(pressure) AS \"Pressure\", avg(temp1) AS \"Shell temperature\" FROM public_data.telemetry WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE key = 'pressure') AS \"Pressure\", avg(value) FILTER (WHERE key = 'shell_temperature') AS \"Shell temperature\" FROM public_data.reading WHERE asset = 'Beel boiler' AND key IN ('pressure', 'shell_temperature') AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -274,7 +274,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), max(running::int) AS \"Burner\", max(feedpump::int) AS \"Feed pump\", max(lockout::int) AS \"Lockout\" FROM public_data.boiler_state WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), max(value) FILTER (WHERE key = 'burner') AS \"Burner\", max(value) FILTER (WHERE key = 'running') AS \"Feed pump\", max(value) FILTER (WHERE key = 'lockout') AS \"Lockout\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'burner'), ('Feed pump', 'running'), ('Beel boiler', 'lockout')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
         }
       ],
       "options": {
@@ -356,7 +356,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(kw) AS \"Power\" FROM public_data.telemetry WHERE $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) AS \"Power\" FROM public_data.reading WHERE asset = 'Electricity meter' AND key = 'power' AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {

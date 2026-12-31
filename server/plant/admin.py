@@ -1,11 +1,10 @@
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.html import format_html_join
 
-from .models import (
-    BurnerPeriod, Check, Crew, Device, Engine, EngineRun, HistoricDay, LogEntry, MeterReading, OperatingDay,
-    SheetDraft, Tariff,
-)
+from .models import Asset, Device, EventType, LogEntry, OperatingDay, Reading, Series, Sheet, Tariff
+from .readings import in_window
 from .sheets import approve, read_sheet
 
 admin.site.site_header = admin.site.site_title = "LMWS boiler data"
@@ -28,60 +27,96 @@ class TariffAdmin(admin.ModelAdmin):
     list_filter = ["fuel"]
 
 
-def inline(model):
-    return type(f"{model.__name__}Inline", (admin.TabularInline,), {"model": model, "extra": 0})
+@admin.register(Asset)
+class AssetAdmin(admin.ModelAdmin):
+    list_display = ["name", "type"]
+    list_filter = ["type"]
+
+
+@admin.register(Series)
+class SeriesAdmin(admin.ModelAdmin):
+    list_display = ["asset", "name", "unit", "kind", "pi_field", "tolerance", "max_gap", "public"]
+    list_display_links = ["name"]
+    list_filter = ["kind", "asset__type"]
+    list_select_related = ["asset"]
+
+
+@admin.register(EventType)
+class EventTypeAdmin(admin.ModelAdmin):
+    list_display = ["name", "position"]
+    list_editable = ["position"]
+
+
+def lines(rows):
+    return format_html_join("", "<div>{} &nbsp; {}</div>", rows) or "-"
 
 
 @admin.register(OperatingDay)
 class OperatingDayAdmin(admin.ModelAdmin):
-    list_display = ["date", "number", "kind", "description", "source"]
-    list_filter = ["kind", "source"]
+    list_display = ["date", "number", "event_type", "title"]
+    list_filter = ["event_type"]
+    list_select_related = ["event_type"]
     date_hierarchy = "date"
-    search_fields = ["description", "comments"]
-    inlines = [inline(m) for m in (MeterReading, EngineRun, BurnerPeriod, LogEntry, Check, Crew)]
+    search_fields = ["title"]
+    readonly_fields = ["readings", "log"]
+
+    @admin.display(description="Readings not sent by the Pi")
+    def readings(self, day):
+        if day.pk is None:
+            return "-"
+        found = Reading.objects.filter(in_window(day.date, day.end_date), series__pi_field=None)
+        return lines(
+            (f"{timezone.localtime(r.ts):%H:%M}", f"{r.series}: {r.value:.10g} {r.series.unit}"
+             + (f" ({r.get_quality_display().lower()})" if r.quality else ""))
+            for r in found.select_related("series__asset").order_by("ts", "series_id")
+        )
+
+    def log(self, day):
+        if day.pk is None:
+            return "-"
+        found = LogEntry.objects.filter(in_window(day.date, day.end_date))
+        return lines((f"{timezone.localtime(e.ts):%H:%M}", e.text) for e in found)
 
 
-@admin.register(SheetDraft)
-class SheetDraftAdmin(admin.ModelAdmin):
+@admin.register(LogEntry)
+class LogEntryAdmin(admin.ModelAdmin):
+    list_display = ["ts", "text"]
+    date_hierarchy = "ts"
+    search_fields = ["text"]
+
+
+@admin.register(Sheet)
+class SheetAdmin(admin.ModelAdmin):
     list_display = ["date", "status", "created_at", "approved_by"]
     list_filter = ["status"]
     readonly_fields = ["status", "to_check", "created_at", "approved_at", "approved_by"]
-    fields = ["status", "to_check", "payload", "created_at", "approved_at", "approved_by"]
+    fields = ["status", "to_check", "contents", "created_at", "approved_at", "approved_by"]
     actions = ["approve_sheets"]
 
     @admin.display(description="To check against the scan")
-    def to_check(self, draft):
-        if draft.pk is None or draft.status == SheetDraft.Status.APPROVED:
+    def to_check(self, sheet):
+        if sheet.pk is None or sheet.status == Sheet.Status.APPROVED:
             return "-"
-        sheet = read_sheet(draft.payload)
-        lines = [f"Must be fixed: {e}" for e in sheet.errors] + sheet.warnings
-        return format_html_join("", "<div>{}</div>", ((line,) for line in lines)) or "Nothing found"
+        read = read_sheet(sheet.contents)
+        found = [f"Must be fixed: {e}" for e in read.errors] + read.warnings
+        return format_html_join("", "<div>{}</div>", ((line,) for line in found)) or "Nothing found"
 
     def has_add_permission(self, request):
         return False  # use `manage.py add_sheet`
 
     def has_change_permission(self, request, obj=None):
-        approved = obj is not None and obj.status == SheetDraft.Status.APPROVED
+        approved = obj is not None and obj.status == Sheet.Status.APPROVED
         return not approved and super().has_change_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
-        obj.date = read_sheet(obj.payload).date or obj.date
+        obj.date = read_sheet(obj.contents).date or obj.date
         super().save_model(request, obj, form, change)
 
     @admin.action(description="Approve and add to the records", permissions=["change"])
     def approve_sheets(self, request, queryset):
-        for draft in queryset.order_by("date"):
+        for sheet in queryset.order_by("date"):
             try:
-                approve(draft, request.user)
-                self.message_user(request, f"Approved: {draft}")
+                approve(sheet, request.user)
+                self.message_user(request, f"Approved: {sheet}")
             except ValidationError as e:
-                self.message_user(request, f"{draft}: {' '.join(e.messages)}", messages.ERROR)
-
-
-@admin.register(HistoricDay)
-class HistoricDayAdmin(admin.ModelAdmin):
-    list_display = ["date", "boiler", "hours", "gas_m3"]
-    list_filter = ["boiler"]
-
-
-admin.site.register(Engine)
+                self.message_user(request, f"{sheet}: {' '.join(e.messages)}", messages.ERROR)

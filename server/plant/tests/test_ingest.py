@@ -9,9 +9,20 @@ from django.db import connection
 from django.test import TestCase
 
 from plant.management.commands.import_influx import parse_time
-from plant.models import Device, Tariff, Telemetry
+from plant.models import Asset, Device, OperatingDay, Reading, Series, Tariff
+from plant.readings import store, thin
 
 T0 = 1_798_637_553_476_123_456
+
+
+def query(sql):
+    with connection.cursor() as c:
+        c.execute(sql)
+        return c.fetchall()
+
+
+def values():
+    return {r.series.pi_field: r.value for r in Reading.objects.select_related("series")}
 
 
 class IngestTests(TestCase):
@@ -31,15 +42,23 @@ class IngestTests(TestCase):
     def test_stores_reading(self):
         r = self.send([{"ts": T0, "clock_ok": True, "fields": {"running": True, "kWh": 4915.4}}])
         self.assertEqual(r.json(), {"received": 1, "unusable": 0})
-        t = Telemetry.objects.get()
-        self.assertEqual((t.running, t.kwh, t.clock_ok, t.pressure), (True, 4915.4, True, None))
-        self.assertEqual(t.ts.microsecond, 476123)
+        self.assertEqual(values(), {"running": 1, "kWh": 4915.4})
+        self.assertEqual({(r.ts.microsecond, r.quality) for r in Reading.objects.all()}, {(476123, 0)})
+
+    def test_unsynchronised_clock_is_marked(self):
+        self.send([{"ts": T0, "clock_ok": False, "fields": {"kw": 1}}])
+        self.assertEqual(Reading.objects.get().quality, Reading.Quality.TIME_ESTIMATED)
+
+    def test_wildly_wrong_clock_does_not_block_the_queue(self):
+        r = self.send([{"ts": 1000, "fields": {"kw": 1}}, {"ts": T0 * 2, "fields": {"kw": 1}}])
+        self.assertEqual(r.json(), {"received": 2, "unusable": 0})
+        self.assertEqual(query("SELECT count(*) FROM plant_reading_default"), [(2,)])
 
     def test_same_batch_twice_is_stored_once(self):
         batch = [{"ts": T0 + i * 10**9, "fields": {"kw": 1.0}} for i in range(3)]
         self.send(batch)
         self.assertEqual(self.send(batch).status_code, 200)
-        self.assertEqual(Telemetry.objects.count(), 3)
+        self.assertEqual(Reading.objects.count(), 3)
 
     def test_bad_readings_do_not_block_good_ones(self):
         r = self.send(
@@ -58,8 +77,7 @@ class IngestTests(TestCase):
 
     def test_disconnected_sensor_and_nan_dropped(self):
         self.send(None, raw=f'{{"readings":[{{"ts":{T0},"fields":{{"temp1":98.4,"temp2":3276.7,"kw":NaN}}}}]}}')
-        t = Telemetry.objects.get()
-        self.assertEqual((t.temp1, t.temp2, t.kw), (98.4, None, None))
+        self.assertEqual(values(), {"temp1": 98.4})
 
     def test_refuses_bad_requests(self):
         self.assertEqual(self.send([], token="wrong").status_code, 401)
@@ -68,15 +86,72 @@ class IngestTests(TestCase):
         self.assertEqual(self.send([{}] * 1001).status_code, 400)
         self.assertEqual(self.client.get("/ops/api/ingest/").status_code, 405)
 
+
+class SeriesTests(TestCase):
+    start = datetime(2026, 12, 29, 9, 20, tzinfo=timezone.utc)
+
+    def add(self, series, points):
+        store([(series.pk, self.start + timedelta(seconds=t), v, 0) for t, v in points])
+
+    def held(self, series):
+        found = Reading.objects.filter(series=series).order_by("ts")
+        return [((r.ts - self.start).total_seconds(), r.value) for r in found]
+
+    def thin(self, series, until):
+        return thin(series, self.start + timedelta(seconds=until))
+
     def test_run_time_ignores_gaps(self):
-        start = datetime(2026, 12, 29, 9, 20, tzinfo=timezone.utc)
-        # 0-5 s on, 5-10 s on, a kW-only row in between, then off for an hour.
-        for s, on in [(0, True), (5, True), (10, True), (3610, False), (3615, False)]:
-            Telemetry.objects.create(device=self.device, ts=start + timedelta(seconds=s), running=on)
-        Telemetry.objects.create(device=self.device, ts=start + timedelta(seconds=2), kw=1)
-        with connection.cursor() as c:
-            c.execute("SELECT sum(seconds) FILTER (WHERE running), sum(seconds) FROM public_data.boiler_state")
-            self.assertEqual(c.fetchone(), (10.0, 15.0))
+        burner = Series.objects.get(pi_field="running")
+        # On for 10 s, then nothing for an hour, then off.
+        self.add(burner, [(0, 1), (5, 1), (10, 1), (3610, 0), (3615, 0)])
+        sql = """SELECT sum(seconds) FILTER (WHERE "on"), sum(seconds) FROM public_data.state WHERE key = 'burner'"""
+        self.assertEqual(query(sql), [(10.0, 15.0)])
+        self.thin(burner, 5000)
+        self.assertEqual(self.held(burner), [(0, 1), (10, 1), (3610, 0), (3615, 0)])
+        self.assertEqual(query(sql), [(10.0, 15.0)])
+
+    def test_thinning_keeps_changes_and_a_reading_each_minute(self):
+        pressure = Series.objects.get(pi_field="pressure")
+        points = [(t, 5 + (0.01 if t % 20 else 0)) for t in range(0, 200, 10)] + [(200, 6), (210, 6), (220, 5)]
+        self.add(pressure, points)
+        self.thin(pressure, 215)
+        kept = self.held(pressure)
+        self.assertEqual([t for t, _ in kept], [0, 60, 120, 180, 200, 220])
+        # Anything newer than the cut-off is untouched, and a repeat removes nothing.
+        self.assertEqual(self.thin(pressure, 215), 0)
+        Series.objects.update(thinned_to=None)
+        self.assertEqual(self.thin(pressure, 215), 0)
+
+    def test_late_readings_are_thinned(self):
+        pressure = Series.objects.get(pi_field="pressure")
+        self.add(pressure, [(t, 5) for t in range(1000, 1100, 10)])
+        self.thin(pressure, 2000)
+        self.add(pressure, [(t, 5) for t in range(0, 100, 10)])
+        self.assertGreater(self.thin(pressure, 2000), 0)
+        self.assertEqual([t for t, _ in self.held(pressure)], [0, 60, 90, 1000, 1060, 1090])
+
+    def test_strokes_and_repeated_doses_add_up_and_are_never_thinned(self):
+        triple = Asset.objects.get(name="Triple")
+        strokes = Series.objects.create(asset=triple, key="strokes", name="Strokes", kind="amount", pi_field="triple")
+        dose = Series.objects.get(asset__name="Water treatment")
+        device = Device(name="stroke counter")
+        token = device.new_token()
+        device.save()
+        t0 = int(self.start.timestamp()) * 10**9
+        self.client.post(
+            "/ops/api/ingest/", json.dumps({"readings": [{"ts": t0 + i * 10**9, "fields": {"triple": 1}} for i in range(30)]}),
+            content_type="application/json", headers={"Authorization": f"Bearer {token}"},
+        )
+        self.add(dose, [(0, 70), (3600, 70)])
+        call_command("thin_readings", stdout=io.StringIO())
+        OperatingDay.objects.create(date=date(2026, 12, 29))
+        self.assertEqual(
+            dict(query("SELECT asset, total FROM public_data.daily_amount")), {"Triple": 30, "Water treatment": 140}
+        )
+        self.assertEqual(self.held(strokes)[0], (0, 1))
+        with self.assertRaises(ValidationError):
+            strokes.tolerance, strokes.max_gap = 0, 60
+            strokes.full_clean()
 
 
 class TariffTests(TestCase):

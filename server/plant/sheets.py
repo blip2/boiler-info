@@ -1,45 +1,37 @@
-"""Check and approve paper operations sheets submitted as JSON.."""
+"""Check and approve paper operations sheets submitted as JSON."""
 
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
-from .models import (
-    BurnerPeriod, Check, Crew, Engine, EngineRun, LogEntry, MeterReading, OperatingDay, SheetDraft,
-)
+from .models import Asset, EventType, LogEntry, OperatingDay, Reading, Series, Sheet
+from .readings import in_window, store, window
 
 KEYS = {
-    "date", "end_date", "day_number", "kind", "description", "form_version", "inspected_by",
-    "prestart_checks", "operating_checks", "shutdown_checks", "readings", "engine_runs", "burner",
-    "log", "treatment_70ml", "treatment_1000ml", "issues", "comments", "crew", "unclear",
+    "date", "end_date", "day_number", "event_type", "title", "form_version", "readings", "engine_runs",
+    "log", "treatment_70ml", "treatment_1000ml", "comments", "unclear",
 }
-STAGES = MeterReading.Stage.values
-# The last reading of the day has one of these stages.
-END_STAGES = ["pre_blowdown", "post_blowdown", "stop"]
+METERS = {"gas": "Gas meter", "feed": "Feed water meter", "softened": "Softened water meter"}
+# In the order they are taken.
+STAGES = ["start", "post_circulating", "pre_blowdown", "post_blowdown", "stop"]
+# Used before December 2023, and never on a sheet.
+OLD_BOILERS = ["Lancashire boiler", "Stone Vapor boiler"]
+GAUGES = {"boiler_psi": "Beel boiler", "line_psi": "Steam main"}
 
 # The feed meter is often read a few litres low the next morning.
-TOLERANCE = Decimal("0.02")
+TOLERANCE = 0.02
 
 
 def first_and_last(readings):
     """Start and final values from {stage: value}."""
-    ends = [readings[s] for s in STAGES if s in END_STAGES and readings.get(s) is not None]
+    ends = [readings[s] for s in STAGES[1:] if s in readings]
     return readings.get("start"), ends[-1] if ends else None
 
 
-def plain(value):
-    """303812.8000 as 303812.8"""
-    return f"{value:f}".rstrip("0").rstrip(".") if "." in f"{value:f}" else f"{value:f}"
-
-
-def stored_readings(day):
-    result = {}
-    for r in day.readings.all():
-        result.setdefault(r.meter, {})[r.stage] = r.value
-    return result
+def meter(name):
+    return Series.objects.get(asset__name=METERS[name], key="volume")
 
 
 class Reader:
@@ -61,20 +53,18 @@ class Reader:
         if self.date and self.end_date and self.end_date <= self.date:
             self.errors.append("The end date must be after the date.")
         self.number = self.whole("day_number")
-        self.doses = {k: self.whole(k) for k in ("treatment_70ml", "treatment_1000ml")}
-        self.kind = payload.get("kind") or ""
-        if self.kind and self.kind not in OperatingDay.Kind.values:
-            self.errors.append(f"Unknown kind: {self.kind}")
-        self.issues = payload.get("issues")
-        if self.issues not in (None, True, False):
-            self.errors.append("issues must be true, false or empty.")
+        doses = [(self.whole(f"treatment_{ml}ml"), ml) for ml in (70, 1000)]
+        self.treatment = None if all(n is None for n, _ in doses) else sum((n or 0) * ml for n, ml in doses)
+        self.event_type = None
+        if name := payload.get("event_type"):
+            self.event_type = EventType.objects.filter(name__iexact=str(name)).first()
+            if not self.event_type:
+                known = ", ".join(EventType.objects.values_list("name", flat=True))
+                self.errors.append(f"Unknown event type: {name}. Use one of: {known}")
         self.readings = self.get_readings()
-        self.engines = {e.name: e for e in Engine.objects.all()}
+        self.engines = {a.name: a for a in Asset.objects.filter(type="engine")}
         self.runs = self.get_runs()
-        self.burner = self.get_burner()
         self.log = self.get_log()
-        self.checks = self.get_checks()
-        self.crew = self.get_crew()
 
     def get_date(self, key):
         value = self.p.get(key)
@@ -98,10 +88,10 @@ class Reader:
         if value in (None, ""):
             return None
         try:
-            number = Decimal(str(value))
-            if number.is_finite() and 0 <= number < limit:
+            number = float(value)
+            if not isinstance(value, bool) and 0 <= number < limit:
                 return number
-        except InvalidOperation:
+        except (TypeError, ValueError):
             pass
         self.errors.append(f"{label} is not a valid number: {value!r}")
 
@@ -113,7 +103,7 @@ class Reader:
         return value
 
     def moment(self, value, label, day=None):
-        """A time such as 12:25 or 1225 on the day of the sheet."""
+        """A time such as 12:25 or 1225 on the day of the sheet. Before 04:00 means after midnight."""
         if value in (None, ""):
             return None
         text = str(value).replace(":", "").replace(".", "").zfill(4)
@@ -123,15 +113,21 @@ class Reader:
         except (TypeError, ValueError):
             self.errors.append(f"{label} is not a valid time: {value!r}")
             return None
-        return timezone.make_aware(datetime.combine(on, clock)) if on else None
+        if not on or not self.date:
+            return None
+        ts = timezone.make_aware(datetime.combine(on + timedelta(days=clock.hour < 4), clock))
+        opens, closes = window(self.date, self.end_date)
+        if not opens <= ts < closes:
+            self.errors.append(f"{label} is not on the date of the sheet: {day}")
+            return None
+        return ts
 
     def period(self, row, start_key, end_key, label):
         start = self.moment(row.get(start_key), label, row.get("date"))
         end = self.moment(row.get(end_key), label, row.get("date"))
-        if start and end and end <= start:
-            if timezone.localtime(start).hour >= 18 and timezone.localtime(end).hour < 6:
-                end += timedelta(days=1)
-            else:
+        if start and end:
+            overnight = timezone.localdate(end) > timezone.localdate(start)
+            if end <= start or (overnight and timezone.localtime(start).hour < 18):
                 self.errors.append(f"{label} ends before it starts.")
         return start, end
 
@@ -141,21 +137,21 @@ class Reader:
         if not isinstance(source, dict) or not all(isinstance(v, dict) for v in source.values()):
             self.errors.append("readings must be an object for each meter.")
             return result
-        for meter, stages in source.items():
-            if meter not in MeterReading.Meter.values:
-                self.errors.append(f"Unknown meter: {meter}")
+        for name, stages in source.items():
+            if name not in METERS:
+                self.errors.append(f"Unknown meter: {name}")
                 continue
             for stage in set(stages) - set(STAGES):
-                self.errors.append(f"Unknown {meter} reading: {stage}")
+                self.errors.append(f"Unknown {name} reading: {stage}")
             previous = None
             for stage in STAGES:
-                value = self.number_of(stages.get(stage), f"{meter} {stage}", Decimal("1e8"))
+                value = self.number_of(stages.get(stage), f"{name} {stage}", 1e8)
                 if value is None:
                     continue
                 if previous is not None and value < previous:
-                    self.errors.append(f"{meter} goes backwards at {stage}: {previous} to {value}")
+                    self.errors.append(f"{name} goes backwards at {stage}: {previous} to {value}")
                 previous = value
-                result.setdefault(meter, {})[stage] = value
+                result.setdefault(name, {})[stage] = value
         return result
 
     def get_runs(self):
@@ -166,7 +162,7 @@ class Reader:
             if not engine:
                 self.errors.append(f"Unknown engine: {row.get('engine')}. Use one of: {', '.join(self.engines)}")
             kind = row.get("kind") or "run"
-            if kind not in EngineRun.Kind.values:
+            if kind not in ("run", "test"):
                 self.errors.append(f"{label} has an unknown kind: {kind}")
             start, end = self.period(row, "start", "end", label)
             if not start or not end:
@@ -177,44 +173,73 @@ class Reader:
                 runs.append((engine, start, end, kind))
         return runs
 
-    def get_burner(self):
-        periods = []
-        for i, row in enumerate(self.rows("burner"), 1):
-            on, off = self.period(row, "on", "off", f"Burner period {i}")
-            if not on:
-                self.errors.append(f"Burner period {i} needs an on time.")
-                continue
-            if periods and (periods[-1][1] or periods[-1][0]) > on:
-                self.warnings.append(f"Burner period {i} starts before period {i - 1} ends.")
-            periods.append((on, off))
-        return periods
-
     def get_log(self):
-        return [
-            {
-                "time": self.moment(r.get("time"), "Log time", r.get("date")),
-                "text": str(r.get("text") or ""),
-                "boiler_psi": self.number_of(r.get("boiler_psi"), "Boiler psi", 1000),
-                "line_psi": self.number_of(r.get("line_psi"), "Line psi", 1000),
-            }
-            for r in self.rows("log")
-        ]
+        """Lines with no time of their own take the time of the line above."""
+        log, last = [], None
+        for r in self.rows("log"):
+            ts = self.moment(r.get("time"), "Log time", r.get("date"))
+            last = ts or last
+            log.append({
+                "ts": last,
+                "timed": ts is not None,
+                "text": str(r.get("text") or "").strip(),
+                **{k: self.number_of(r.get(k), k, 1000) for k in GAUGES},
+            })
+        return log
 
-    def get_checks(self):
-        checks = []
-        for group in Check.Group.values:
-            source = self.p.get(f"{group}_checks") or {}
-            if not isinstance(source, dict):
-                self.errors.append(f"{group}_checks must be an object.")
-                continue
-            checks += [(group, str(k)[:100], str(v or "")[:50]) for k, v in source.items()]
-        return checks
+    def times(self):
+        """When the first and last meter readings were probably taken. The sheet does not say."""
+        moments = [r["ts"] for r in self.log if r["ts"]] + [t for _, a, b, _ in self.runs for t in (a, b)]
 
-    def get_crew(self):
-        return [
-            (str(r.get("role") or "")[:50], str(r["name"])[:100], bool(r.get("trainee")))
-            for r in self.rows("crew") if r.get("name")
-        ]
+        def at(day, clock):
+            return timezone.make_aware(datetime.combine(day, clock))
+
+        start = min(moments, default=at(self.date, time(9)))
+        end = max(moments, default=at(self.end_date or self.date, time(16, 30)))
+        return start, max(end, start + timedelta(hours=1))
+
+    def rows_to_store(self):
+        """Everything on the sheet with a number, as rows for store()."""
+        measured, estimated = Reading.Quality.MEASURED, Reading.Quality.TIME_ESTIMATED
+        start, end = self.times()
+        rows = {}
+
+        def add(series, ts, value, quality):
+            rows[series.pk, ts] = (series.pk, ts, float(value), quality)
+
+        for name, stages in self.readings.items():
+            series = meter(name)
+            last_stage = [s for s in STAGES if s in stages][-1]
+            for stage, value in stages.items():
+                ts = {
+                    "start": start,
+                    "post_circulating": end if last_stage == stage else start + timedelta(minutes=30),
+                    "post_blowdown": end + timedelta(minutes=15),
+                }.get(stage, end)
+                add(series, ts, value, estimated)
+            if name == "feed" and "start" in stages and "post_circulating" in stages:
+                circulated = Series.objects.get(asset=series.asset, key="circulated")
+                add(circulated, end, round(stages["post_circulating"] - stages["start"], 4), estimated)
+        if self.treatment is not None:
+            add(Series.objects.get(asset__name="Water treatment", key="dose"), end, self.treatment, estimated)
+        # Offs before ons, so that a run which follows straight on keeps its start.
+        for value in (0, 1):
+            for engine, a, b, _ in self.runs:
+                add(running(engine), a if value else b, value, measured)
+        for key, asset in GAUGES.items():
+            gauge = Series.objects.get(asset__name=asset, key="gauge_pressure")
+            for line in self.log:
+                if line["timed"] and line[key] is not None:
+                    add(gauge, line["ts"], line[key], measured)
+        return list(rows.values())
+
+    def log_to_store(self):
+        start, end = self.times()
+        lines = [(r["ts"] or start, r["text"]) for r in self.log if r["text"]]
+        lines += [(a, f"{engine}: test run") for engine, a, _, kind in self.runs if kind == "test"]
+        if comments := str(self.p.get("comments") or "").strip():
+            lines.append((end, comments))
+        return lines
 
     def compare(self):
         """Warn about anything that does not fit the days around it."""
@@ -222,112 +247,110 @@ class Reader:
         unclear = self.p.get("unclear") or []
         for item in unclear if isinstance(unclear, list) else [unclear]:
             warn(f"Unclear on the scan: {item}")
-        days = OperatingDay.objects.prefetch_related("readings")
-        existing = days.filter(date=self.date).first()
-        if existing:
-            if existing.source == "paper":
-                warn("A sheet for this date is already approved. Approving this one replaces it.")
-            old = stored_readings(existing)
-            for meter, stages in self.readings.items():
-                for name, mine, theirs in zip(
-                    ("start", "end"), first_and_last(stages), first_and_last(old.get(meter, {}))
-                ):
-                    # The spreadsheet has some values rounded.
-                    if mine is not None and theirs is not None and abs(mine - theirs) > Decimal("0.011"):
-                        warn(f"{meter} {name} is {plain(mine)}, but {existing.get_source_display()} has {plain(theirs)}")
-        others = days.exclude(date=self.date)
-        for meter, stages in self.readings.items():
+        if Sheet.objects.filter(date=self.date, status=Sheet.Status.APPROVED).exists():
+            warn("A sheet for this date is already approved. Approving this one replaces it.")
+        opens, closes = window(self.date, self.end_date)
+        for name, stages in self.readings.items():
             start, end = first_and_last(stages)
+            readings = Reading.objects.filter(series=meter(name)).order_by("ts")
+            held = list(readings.filter(ts__gte=opens, ts__lt=closes).values_list("value", flat=True))
+            if len(held) > 1:
+                for label, mine, theirs in (("start", start, held[0]), ("end", end, held[-1])):
+                    # The spreadsheet has some values rounded.
+                    if mine is not None and abs(mine - theirs) > 0.011:
+                        warn(f"{name} {label} is {mine:.10g}, but {theirs:.10g} is already recorded.")
             if start is None or end is None:
-                warn(f"{meter} has no {'start' if start is None else 'final'} reading.")
-            before = others.filter(date__lt=self.date, readings__meter=meter).distinct().first()
-            if before and start is not None:
-                last = first_and_last(stored_readings(before)[meter])[1]
-                if last is not None and start < last - TOLERANCE:
-                    warn(f"{meter} starts at {start}, below {plain(last)} at the end of {before}.")
-            after = others.filter(date__gt=self.date, readings__meter=meter).order_by("date").distinct().first()
-            if after and end is not None:
-                following = stored_readings(after)[meter].get("start")
-                if following is not None and following < end - TOLERANCE:
-                    warn(f"{meter} ends at {end}, above {plain(following)} at the start of {after}.")
-            if start is not None and end is not None and self.kind in ("steam_up", "warm_up"):
-                usual = []
-                for d in others.filter(kind=self.kind, date__lt=self.date, readings__meter=meter).distinct()[:12]:
-                    a, b = first_and_last(stored_readings(d)[meter])
-                    if a is not None and b is not None:
-                        usual.append(b - a)
-                used = end - start
-                if len(usual) >= 5 and not min(usual) * Decimal("0.8") <= used <= max(usual) * Decimal("1.2"):
-                    warn(f"{meter} use of {used} is outside the usual {min(usual):.1f} to {max(usual):.1f}.")
+                warn(f"{name} has no {'start' if start is None else 'final'} reading.")
+            before = readings.filter(ts__lt=opens).last()
+            if before and start is not None and start < before.value - TOLERANCE:
+                warn(f"{name} starts at {start:.10g}, below {before.value:.10g} on {day_of(before)}.")
+            after = readings.filter(ts__gte=closes).first()
+            if after and end is not None and after.value < end - TOLERANCE:
+                warn(f"{name} ends at {end:.10g}, above {after.value:.10g} on {day_of(after)}.")
+            if start is not None and end is not None and self.event_type:
+                usual, used = self.usual(name), end - start
+                if len(usual) >= 5 and not min(usual) * 0.8 <= used <= max(usual) * 1.2:
+                    warn(f"{name} use of {used:.1f} is outside the usual {min(usual):.1f} to {max(usual):.1f}.")
         if self.number:
+            others = OperatingDay.objects.exclude(date=self.date).filter(number__isnull=False)
             if others.filter(number=self.number).exists():
                 warn(f"Day {self.number} is already used by another date.")
-            before = others.filter(date__lt=self.date, number__isnull=False).first()
+            before = others.filter(date__lt=self.date).first()
             if before and self.number <= before.number:
                 warn(f"Day {self.number} is not after day {before.number} on {before}.")
-        for engine, start, end, _ in self.runs:
+        for engine, start, _, _ in self.runs:
             if timezone.localtime(start).hour < 7:
                 warn(f"{engine} starts before 07:00.")
 
+    def usual(self, name):
+        """Use on the last dozen days of the same type."""
+        with connection.cursor() as c:
+            c.execute(
+                "SELECT m.used FROM (SELECT day_id FROM public_data.operating_day WHERE event_type = %s AND date < %s"
+                " ORDER BY date DESC LIMIT 12) d JOIN public_data.daily_meter m USING (day_id)"
+                " WHERE m.asset = %s AND m.key = 'volume' AND m.used IS NOT NULL",
+                [self.event_type.name, self.date, METERS[name]],
+            )
+            return [row[0] for row in c.fetchall()]
 
-def read_sheet(payload):
+
+def day_of(reading):
+    return f"{timezone.localtime(reading.ts):%d %b %Y}"
+
+
+def running(engine):
+    """The on/off series of an engine. A new engine gets one when it is first used."""
+    return Series.objects.get_or_create(
+        asset=engine, key="running", defaults={"name": "Running", "kind": Series.Kind.STATE}
+    )[0]
+
+
+def read_sheet(contents):
     """Return a Reader with .errors and .warnings filled in."""
-    reader = Reader(payload)
+    reader = Reader(contents)
     if reader.date and not reader.errors:
         reader.compare()
     return reader
 
 
-def submit(payload):
-    reader = read_sheet(payload)
+def submit(contents):
+    reader = read_sheet(contents)
     if reader.errors:
         raise ValidationError(reader.errors)
-    return SheetDraft.objects.create(date=reader.date, payload=payload), reader.warnings
+    return Sheet.objects.create(date=reader.date, contents=contents), reader.warnings
 
 
 @transaction.atomic
-def approve(draft, user=None):
-    """Write a draft to the live tables, replacing what was held for that date."""
-    draft = SheetDraft.objects.select_for_update(of=("self",)).get(pk=draft.pk)
-    if draft.status == SheetDraft.Status.APPROVED:
+def approve(sheet, user=None):
+    """Add a sheet to the records, replacing what the same meters, engines and gauges had for that day."""
+    sheet = Sheet.objects.select_for_update(of=("self",)).get(pk=sheet.pk)
+    if sheet.status == Sheet.Status.APPROVED:
         raise ValidationError("This sheet is already approved.")
-    sheet = read_sheet(draft.payload)
-    if sheet.errors:
-        raise ValidationError(sheet.errors)
-    p = draft.payload
-    day = OperatingDay.objects.filter(date=sheet.date).first() or OperatingDay(date=sheet.date)
-    day.source = OperatingDay.Source.PAPER
-    day.end_date = sheet.end_date or day.end_date
-    day.number = sheet.number
-    day.kind = sheet.kind or day.kind
-    day.description = p.get("description") or day.description
-    day.form_version = p.get("form_version") or ""
-    day.inspected_by = p.get("inspected_by") or ""
-    day.treatment_70ml, day.treatment_1000ml = sheet.doses["treatment_70ml"], sheet.doses["treatment_1000ml"]
-    day.issues = sheet.issues
-    day.comments = p.get("comments") or ""
+    reader = read_sheet(sheet.contents)
+    if reader.errors:
+        raise ValidationError(reader.errors)
+    p = sheet.contents
+    day = OperatingDay.objects.filter(date=reader.date).first() or OperatingDay(date=reader.date)
+    day.end_date = reader.end_date or day.end_date
+    day.number = reader.number or day.number
+    day.event_type = reader.event_type or day.event_type
+    day.title = p.get("title") or day.title
     day.full_clean()
     day.save()
 
-    # Meters that are not on the paper form, such as electricity, keep their readings.
-    day.readings.filter(meter__in=sheet.readings).delete()
-    MeterReading.objects.bulk_create(
-        MeterReading(day=day, meter=m, stage=s, value=v)
-        for m, stages in sheet.readings.items() for s, v in stages.items()
-    )
-    for related in (day.engine_runs, day.burner_periods, day.log, day.checks, day.crew):
-        related.all().delete()
-    EngineRun.objects.bulk_create(
-        EngineRun(day=day, engine=e, start=a, end=b, kind=k) for e, a, b, k in sheet.runs
-    )
-    BurnerPeriod.objects.bulk_create(BurnerPeriod(day=day, on=a, off=b) for a, b in sheet.burner)
-    LogEntry.objects.bulk_create(LogEntry(day=day, **row) for row in sheet.log)
-    Check.objects.bulk_create(Check(day=day, group=g, name=n, result=r) for g, n, r in sheet.checks)
-    Crew.objects.bulk_create(Crew(day=day, role=r, name=n, trainee=t) for r, n, t in sheet.crew)
+    # Series that the Pi sends, and meters that this sheet leaves out, keep their readings.
+    keep = OLD_BOILERS + [asset for name, asset in METERS.items() if name not in reader.readings]
+    if reader.treatment is None:
+        keep.append("Water treatment")
+    replaced = Series.objects.filter(pi_field=None).exclude(asset__name__in=keep)
+    Reading.objects.filter(in_window(day.date, day.end_date), series__in=replaced).delete()
+    store(reader.rows_to_store())
+    LogEntry.objects.filter(sheet__date=reader.date).delete()
+    LogEntry.objects.bulk_create(LogEntry(ts=ts, text=text, sheet=sheet) for ts, text in reader.log_to_store())
 
-    draft.date = sheet.date
-    draft.status = SheetDraft.Status.APPROVED
-    draft.approved_at = timezone.now()
-    draft.approved_by = user
-    draft.save()
+    sheet.date = reader.date
+    sheet.status = Sheet.Status.APPROVED
+    sheet.approved_at = timezone.now()
+    sheet.approved_by = user
+    sheet.save()
     return day

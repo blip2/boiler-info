@@ -2,7 +2,6 @@ import copy
 import io
 import tempfile
 from datetime import date, datetime
-from decimal import Decimal
 from pathlib import Path
 
 import openpyxl
@@ -13,7 +12,8 @@ from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
 
-from plant.models import HistoricDay, MeterReading, OperatingDay, SheetDraft
+from plant.models import LogEntry, OperatingDay, Reading, Series, Sheet
+from plant.readings import in_window, store
 from plant.sheets import approve, read_sheet, submit
 
 HEAD = ["Date", "Reading", "Description", "Type", "Feed Reading", "Makeup Reading", "Gas (m3)", "Elec Reading (kWh)",
@@ -24,6 +24,14 @@ def query(sql):
     with connection.cursor() as c:
         c.execute(sql)
         return c.fetchall()
+
+
+def held(asset, key="volume", day=None):
+    """[(local time, value, quality)] for one series."""
+    found = Reading.objects.filter(series__asset__name=asset, series__key=key).order_by("ts")
+    if day:
+        found = found.filter(in_window(day))
+    return [(f"{timezone.localtime(r.ts):%H:%M}", r.value, r.quality) for r in found]
 
 
 class ImportTests(TestCase):
@@ -69,19 +77,30 @@ class ImportTests(TestCase):
 
     def test_import_corrects_merges_and_can_be_repeated(self):
         self.assertIn("Added 3 days", self.run_import())
-        day = OperatingDay.objects.get(date=date(2024, 3, 30))
-        self.assertEqual((day.kind, day.steam_start.hour), ("steam_up", 9))
-        power = day.readings.get(meter="electricity", stage="stop")
-        self.assertEqual((power.value, power.original_value), (311, 258))
+        day = date(2024, 3, 30)
+        self.assertEqual(OperatingDay.objects.get(date=day).event_type.name, "Steam up")
+        # Times come from the workbook, and the second electricity reading is a correction.
+        self.assertEqual(held("Gas meter", day=day), [("09:00", 241646.3, 1), ("16:48", 242140.6, 1)])
+        self.assertEqual(held("Electricity meter", "energy", day), [("09:00", 257, 1), ("16:48", 311, 2)])
+        self.assertIn("Electricity stop corrected from 258 to 311", LogEntry.objects.get(ts__year=2024).text)
         self.assertEqual(OperatingDay.objects.get(date=date(2026, 6, 15)).end_date, date(2026, 6, 16))
-        self.assertEqual(OperatingDay.objects.get(date=date(2024, 7, 9)).source, "workbook")
-        self.assertEqual([h.date for h in HistoricDay.objects.all()], [date(2016, 4, 3)])
+        self.assertEqual(held("Lancashire boiler", "gas", date(2016, 4, 3)), [("12:00", 309, 1)])
+        self.assertEqual(
+            query("SELECT gas_m3 FROM public_data.daily_use WHERE date = '2016-04-03'"), [(309,)]
+        )
 
-        MeterReading.objects.filter(day=day, meter="gas", stage="stop").update(value=1)
+        Reading.objects.filter(value=242140.6).update(value=1)
+        before = Reading.objects.count()
         again = self.run_import([[datetime(2026, 7, 1), "Start", None, None, None, None, 299000, None]])
         self.assertIn("Added 1 days. 3 were already there.", again)
         self.assertIn("Changed since import, not updated: 2024-03-30 gas stop", again)
-        self.assertEqual(day.readings.get(meter="gas", stage="stop").value, 1)
+        self.assertEqual(Reading.objects.count(), before + 1)
+
+    def test_pi_electricity_is_preferred(self):
+        energy = Series.objects.get(pi_field="kWh")
+        store([(energy.pk, timezone.make_aware(datetime(2024, 3, 30, 10)), 260.5, 0)])
+        self.run_import()
+        self.assertEqual(held("Electricity meter", "energy", date(2024, 3, 30)), [("10:00", 260.5, 0)])
 
     def test_typed_electricity_and_light_up(self):
         d = datetime
@@ -91,8 +110,9 @@ class ImportTests(TestCase):
             [d(2024, 12, 27), "End", None, "Warm Up", None, None, 257989.2, 1540, 28.1],
         ])
         rows = query("SELECT electricity_kwh, gas_m3 FROM public_data.daily_use WHERE date = '2024-12-27'")
-        self.assertEqual(rows[0][0], 28.1)
+        self.assertAlmostEqual(rows[0][0], 28.1)
         self.assertAlmostEqual(rows[0][1], 189.2)
+        self.assertTrue(LogEntry.objects.filter(text__contains="257706.5 before light-up").exists())
 
     def test_daily_use_costs_match_tariff(self):
         call_command("load_tariffs", stdout=io.StringIO())
@@ -106,9 +126,7 @@ class ImportTests(TestCase):
 
 
 SHEET = {
-    "date": "2026-10-24", "day_number": 131, "kind": "steam_up", "form_version": "V1.7",
-    "inspected_by": "A Person",
-    "prestart_checks": {"Gas valve open": "yes"},
+    "date": "2026-10-24", "day_number": 131, "event_type": "Steam up", "form_version": "V1.7",
     "readings": {
         "gas": {"start": "303286.8", "stop": "303812.8"},
         "feed": {"start": 3966.632, "pre_blowdown": 3972.959, "post_blowdown": 3973.586},
@@ -117,9 +135,12 @@ SHEET = {
         {"engine": "Triple", "start": "13:00", "end": "16:00"},
         {"engine": "Bull", "start": "1400", "end": "1430"},
     ],
-    "burner": [{"on": "09:15", "off": "16:00"}],
-    "log": [{"time": "0950", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38}],
-    "crew": [{"role": "Rotative", "name": "B Person", "trainee": True}],
+    "log": [
+        {"time": "0915", "text": "Burner on"},
+        {"time": "0950", "text": "Crown opened full", "boiler_psi": 100, "line_psi": 38},
+        {"text": "All stop"},
+    ],
+    "treatment_70ml": 3,
     "comments": "Private remark",
 }
 
@@ -134,25 +155,59 @@ class SheetTests(TestCase):
         day = approve(draft)
         self.assertEqual(day.number, 131)
         self.assertEqual(query("SELECT sum(hours) FROM public_data.engine_run"), [(3.5,)])
+        self.assertEqual(held("Gas meter"), [("09:15", 303286.8, 1), ("16:00", 303812.8, 1)])
+        self.assertEqual(held("Triple", "running"), [("13:00", 1, 0), ("16:00", 0, 0)])
+        self.assertEqual(held("Water treatment", "dose"), [("16:00", 210, 1)])
+        self.assertEqual(held("Steam main", "gauge_pressure"), [("09:50", 38, 0)])
+        self.assertEqual(
+            [(f"{timezone.localtime(e.ts):%H:%M}", e.text) for e in LogEntry.objects.all()],
+            [("09:15", "Burner on"), ("09:50", "Crown opened full"), ("09:50", "All stop"), ("16:00", "Private remark")],
+        )
         self.assertAlmostEqual(query("SELECT feed_m3 FROM public_data.daily_use")[0][0], 6.954)
-        run = day.engine_runs.get(engine__name="Triple")
-        self.assertEqual(timezone.localtime(run.start).hour, 13)
         with self.assertRaises(ValidationError):
             approve(draft)
 
-    def test_approval_replaces_spreadsheet_but_keeps_electricity(self):
-        day = OperatingDay.objects.create(date=date(2026, 10, 24), source="spreadsheet", description="Steam up")
-        for meter, stage, value in [
-            ("gas", "start", "303286.8"), ("gas", "stop", "303811.8"), ("electricity", "start", "5"),
-        ]:
-            MeterReading.objects.create(day=day, meter=meter, stage=stage, value=Decimal(value))
-        draft, warnings = submit(self.sheet())
+    def test_approval_replaces_earlier_data_but_not_the_pis(self):
+        OperatingDay.objects.create(date=date(2026, 10, 24), title="Steam up")
+        at = timezone.make_aware(datetime(2026, 10, 24, 9))
+        pk = {s.asset.name: s.pk for s in Series.objects.filter(key__in=["volume", "energy"])}
+        store([
+            (pk["Gas meter"], at, 303286.8, 1), (pk["Gas meter"], at.replace(hour=17), 303811.8, 1),
+            (pk["Softened water meter"], at, 465, 1), (pk["Electricity meter"], at, 5, 0),
+        ])
+        first, warnings = submit(self.sheet())
         self.assertTrue(any("gas end is 303812.8" in w for w in warnings), warnings)
-        approve(draft)
-        day.refresh_from_db()
-        self.assertEqual((day.source, day.description), ("paper", "Steam up"))
-        self.assertEqual(day.readings.get(meter="gas", stage="stop").value, Decimal("303812.8"))
-        self.assertTrue(day.readings.filter(meter="electricity").exists())
+        approve(first)
+        self.assertEqual(OperatingDay.objects.get().title, "Steam up")
+        self.assertEqual([v for _, v, _ in held("Gas meter")], [303286.8, 303812.8])
+        self.assertEqual(len(held("Softened water meter")), 1)
+        self.assertEqual(len(held("Electricity meter", "energy")), 1)
+
+        # A second sheet for the day replaces the first, without leaving anything behind.
+        again, warnings = submit(self.sheet(engine_runs=[], log=[], treatment_70ml=1))
+        self.assertTrue(any("already approved" in w for w in warnings))
+        approve(again)
+        self.assertEqual(held("Triple", "running"), [])
+        self.assertEqual([v for _, v, _ in held("Water treatment", "dose")], [70])
+        self.assertEqual([e.text for e in LogEntry.objects.all()], ["Private remark"])
+        self.assertEqual(len(held("Gas meter")), 2)
+
+    def test_warm_up_water_is_not_counted_as_steam(self):
+        approve(submit(self.sheet(
+            event_type="Warm up", engine_runs=[],
+            readings={"feed": {"start": 4048.63, "post_circulating": 4104.505}},
+        ))[0])
+        total, steamed = query("SELECT feed_m3, feed_steamed_m3 FROM public_data.daily_use")[0]
+        self.assertAlmostEqual(total, 55.875)
+        self.assertAlmostEqual(steamed, 0)
+
+    def test_back_to_back_and_test_runs(self):
+        approve(submit(self.sheet(engine_runs=[
+            {"engine": "Bull", "start": "14:00", "end": "14:30"},
+            {"engine": "Bull", "start": "14:30", "end": "15:00", "kind": "test"},
+        ]))[0])
+        self.assertEqual(query("SELECT hours FROM public_data.engine_run"), [(0.5,), (0.5,)])
+        self.assertTrue(LogEntry.objects.filter(text="Bull: test run").exists())
 
     def test_mistakes_are_refused(self):
         for changes, expected in [
@@ -163,7 +218,9 @@ class SheetTests(TestCase):
             ({"engine_runs": [{"engine": "Bull", "start": "11:75", "end": "12:00"}]}, "valid time"),
             ({"date": "2999-01-01"}, "future"),
             ({"date": None}, "missing"),
-            ({"gass": 1}, "Unknown field"),
+            ({"crew": []}, "Unknown field"),
+            ({"event_type": "Party"}, "Unknown event type"),
+            ({"log": [{"time": "10:00", "date": "2026-10-26"}]}, "not on the date"),
             ({"log": ["text"]}, "list of objects"),
             ({"day_number": 40000}, "whole number"),
         ]:
@@ -172,9 +229,10 @@ class SheetTests(TestCase):
 
     def test_evening_run_can_pass_midnight(self):
         run = {"engine": "Bull", "start": "23:30", "end": "00:30"}
-        day = approve(submit(self.sheet(engine_runs=[run]))[0])
-        self.assertEqual(query("SELECT hours FROM public_data.engine_run"), [(1.0,)])
-        self.assertEqual(day.engine_runs.count(), 1)
+        approve(submit(self.sheet(engine_runs=[run]))[0])
+        self.assertEqual(
+            query("SELECT date, hours FROM public_data.engine_run"), [(date(2026, 10, 24), 1.0)]
+        )
 
     def test_warns_when_readings_do_not_follow_on(self):
         approve(submit(self.sheet())[0])
@@ -187,25 +245,28 @@ class SheetTests(TestCase):
             self.assertIn(text, warnings)
 
     def test_public_views_hold_nothing_personal(self):
-        approve(submit(self.sheet(description="Hired by someone"))[0])
+        approve(submit(self.sheet(title="Hired by someone"))[0])
         views = [r[0] for r in query("SELECT table_name FROM information_schema.views WHERE table_schema = 'public_data'")]
-        self.assertGreaterEqual(len(views), 11)
+        self.assertGreaterEqual(len(views), 9)
         text = " ".join(str(query(f"SELECT * FROM public_data.{v}")) for v in views)
-        for private in ("Person", "Private", "Crown", "Hired"):
+        for private in ("Private", "Crown", "Hired"):
             self.assertNotIn(private, text)
 
     def test_admin_pages_and_approval(self):
         user = User.objects.create_superuser("boss", password="x")
         self.client.force_login(user)
         draft, _ = submit(self.sheet())
-        page = self.client.get(f"/ops/admin/plant/sheetdraft/{draft.pk}/change/")
+        page = self.client.get(f"/ops/admin/plant/sheet/{draft.pk}/change/")
         self.assertContains(page, "Nothing found")
         response = self.client.post(
-            "/ops/admin/plant/sheetdraft/", {"action": "approve_sheets", "_selected_action": [draft.pk]}, follow=True
+            "/ops/admin/plant/sheet/", {"action": "approve_sheets", "_selected_action": [draft.pk]}, follow=True
         )
         self.assertContains(response, "Approved: Sheet for 24 Oct 2026")
         draft.refresh_from_db()
-        self.assertEqual((draft.status, draft.approved_by), (SheetDraft.Status.APPROVED, user))
+        self.assertEqual((draft.status, draft.approved_by), (Sheet.Status.APPROVED, user))
         day = OperatingDay.objects.get()
-        self.assertContains(self.client.get(f"/ops/admin/plant/operatingday/{day.pk}/change/"), "Crown opened full")
-        self.assertEqual(self.client.get(f"/ops/admin/plant/sheetdraft/{draft.pk}/change/").status_code, 200)
+        page = self.client.get(f"/ops/admin/plant/operatingday/{day.pk}/change/")
+        self.assertContains(page, "Crown opened full")
+        self.assertContains(page, "Gas meter: Reading: 303812.8 m³ (time estimated)")
+        for path in ("operatingday/add/", f"sheet/{draft.pk}/change/", "series/", "asset/", "eventtype/", "logentry/"):
+            self.assertEqual(self.client.get(f"/ops/admin/plant/{path}").status_code, 200, path)

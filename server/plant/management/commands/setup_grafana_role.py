@@ -21,5 +21,7 @@ class Command(BaseCommand):
             # Limits a heavy query from an anonymous dashboard visitor.
             cursor.execute("ALTER ROLE grafana SET statement_timeout = '30s'")
             cursor.execute("ALTER ROLE grafana SET default_transaction_read_only = on")
+            # Compiling the daily views takes far longer than running them.
+            cursor.execute("ALTER ROLE grafana SET jit = off")
             cursor.execute("GRANT USAGE ON SCHEMA public_data TO grafana")
             cursor.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public_data TO grafana")

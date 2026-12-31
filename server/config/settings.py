@@ -84,3 +84,6 @@ SESSION_COOKIE_PATH = CSRF_COOKIE_PATH = "/ops/"
 
 # The Pi sends batches of up to 1,000 readings.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+
+# Older readings are reduced to their changes. See Series.tolerance.
+FULL_DETAIL_DAYS = int(os.environ.get("FULL_DETAIL_DAYS") or 7)

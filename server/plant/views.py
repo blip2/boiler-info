@@ -5,8 +5,8 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from .models import Device, Telemetry
-from .telemetry import clean_fields, from_ns, store
+from .models import Device, Reading
+from .readings import clean_fields, from_ns, pi_series, store
 
 MAX_BATCH = 1000
 
@@ -33,11 +33,12 @@ def ingest(request):
     if not isinstance(readings, list) or len(readings) > MAX_BATCH:
         return JsonResponse({"error": f"readings must be a list of up to {MAX_BATCH}"}, status=400)
 
-    rows, unusable = [], 0
+    series = pi_series()
+    rows, received, unusable = [], 0, 0
     for reading in readings:
         try:
             ts = from_ns(reading["ts"])
-            fields = clean_fields(reading["fields"])
+            fields = clean_fields(reading["fields"], series)
             clock_ok = reading.get("clock_ok")
         except (KeyError, TypeError, ValueError, AttributeError):
             unusable += 1
@@ -45,10 +46,10 @@ def ingest(request):
         if not fields:
             unusable += 1
             continue
-        if not isinstance(clock_ok, bool):
-            clock_ok = None
-        rows.append(Telemetry(device=device, ts=ts, clock_ok=clock_ok, **fields))
+        quality = Reading.Quality.TIME_ESTIMATED if clock_ok is False else Reading.Quality.MEASURED
+        rows += [(pk, ts, value, quality) for pk, value in fields]
+        received += 1
 
     store(rows)
     Device.objects.filter(pk=device.pk).update(last_seen=timezone.now())
-    return JsonResponse({"received": len(rows), "unusable": unusable})
+    return JsonResponse({"received": received, "unusable": unusable})

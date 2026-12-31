@@ -16,6 +16,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Healthy once the database is migrated and the app is listening.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 10s
+      start_period: 60s
+      retries: 5
+    restart: unless-stopped
+
+  # Thins readings older than FULL_DETAIL_DAYS, once a day.
+  tasks:
+    logging: *logging
+    build: .
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+    command: sh -c "while true; do python manage.py thin_readings; sleep 86400; done"
+    init: true
+    depends_on:
+      app:
+        condition: service_healthy
     restart: unless-stopped
 
   nginx:

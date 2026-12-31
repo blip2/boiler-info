@@ -1,35 +1,38 @@
 import csv
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import openpyxl
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.utils import timezone
 
-from plant.models import HistoricDay, MeterReading, OperatingDay
-from plant.sheets import TOLERANCE, first_and_last, stored_readings
+from plant.models import EventType, LogEntry, OperatingDay, Reading, Series, Sheet
+from plant.readings import in_window, store
+from plant.sheets import OLD_BOILERS, TOLERANCE
 
 # Columns of the Raw Data tab. Burner and pump figures are left out, because the Pi's data gives them.
 METERS = {
     "Feed Reading": "feed", "Makeup Reading": "softened",
     "Gas (m3)": "gas", "Elec Reading (kWh)": "electricity",
 }
-STAGES = {"Start": "start", "Light Up": "light_up", "End": "stop"}
-KINDS = {
-    "Steam Up": "steam_up", "Warm Up": "warm_up", "Hire Event": "hire",
-    "Special Event": "special_event", "Special Run": "special_run",
+SERIES = {
+    "feed": ("Feed water meter", "volume"), "softened": ("Softened water meter", "volume"),
+    "gas": ("Gas meter", "volume"), "electricity": ("Electricity meter", "energy"),
 }
+STAGES = {"Start": "start", "Light Up": "light_up", "End": "stop"}
+TYPES = ["Steam Up", "Warm Up", "Hire Event", "Special Event", "Special Run"]
+ESTIMATED, CORRECTED = Reading.Quality.TIME_ESTIMATED, Reading.Quality.CORRECTED
 
 
 def number(value):
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value)).quantize(Decimal("0.0001"))
-    except InvalidOperation:
+        return round(float(value), 4)
+    except (TypeError, ValueError):
         raise CommandError(f"Expected a number, not {value!r}")
 
 
@@ -49,11 +52,15 @@ def as_time(value):
     return value if isinstance(value, time) else None
 
 
-def guess_kind(text):
+def guess_type(text):
     text = text.lower()
     if "steam up" in text:
-        return "steam_up"
-    return "warm_up" if "warm" in text else "other"
+        return "Steam Up"
+    return "Warm Up" if "warm" in text else None
+
+
+def moment(day, clock):
+    return timezone.make_aware(datetime.combine(day, clock))
 
 
 def rows(book, name, first_heading):
@@ -98,8 +105,10 @@ class Command(BaseCommand):
         days = self.read_spreadsheet(book)
         if workbook:
             self.add_workbook(days, self.open(workbook))
+        self.series = {k: Series.objects.get(asset__name=a, key=key) for k, (a, key) in SERIES.items()}
+        self.types = {t: EventType.objects.get(name__iexact=t) for t in TYPES}
         added = 0
-        held = {d.date: d for d in OperatingDay.objects.prefetch_related("readings")}
+        held = {d.date: d for d in OperatingDay.objects.all()}
         for day in sorted(days.values(), key=lambda d: d["date"]):
             if day["date"] in held:
                 self.compare(day, held[day["date"]])
@@ -133,36 +142,36 @@ class Command(BaseCommand):
                 if on in days:
                     raise CommandError(f"{on} has two Start rows in Raw Data.")
                 current = days[on] = {
-                    "date": on, "end_date": None, "source": "spreadsheet",
-                    "description": "", "kind": "", "readings": {},
+                    "date": on, "end_date": None, "title": "", "type": None, "readings": {},
                 }
                 power_start = number(row["Elec Reading (kWh)"])
             elif current is None or on < current["date"] or (on - current["date"]).days > 2:
                 raise CommandError(f"The {row['Reading']} row for {on} has no Start row.")
             elif on != current["date"]:
                 current["end_date"] = on
-            current["description"] = current["description"] or (row["Description"] or "").strip()
+            current["title"] = current["title"] or (row["Description"] or "").strip()
             if row["Type"]:
-                if row["Type"] not in KINDS:
+                if row["Type"] not in TYPES:
                     raise CommandError(f"Unknown type in Raw Data on {on}: {row['Type']}")
-                current["kind"] = KINDS[row["Type"]]
-            if stage == "stop":
-                # A use that is not simply end minus start was typed in from the Pi's meter.
-                power, used = number(row["Elec Reading (kWh)"]), number(row.get("Elec Use (kWh)"))
-                if used is not None and (power is None or power_start is None or used != power - power_start):
-                    current["electricity_kwh"] = used.quantize(Decimal("0.01"))
+                current["type"] = row["Type"]
+            if stage == "light_up":
+                power_start = number(row["Elec Reading (kWh)"]) or power_start
+            used = number(row.get("Elec Use (kWh)")) if stage == "stop" else None
             for column, meter in METERS.items():
                 value = number(row[column])
                 if value is not None:
                     current["readings"][meter, stage] = self.fix("spreadsheet", on, f"{meter} {stage}", value)
+            # The use was typed in from the Pi's meter, so it is more precise than the rounded readings.
+            if used and power_start is not None and not current["readings"].get(("electricity", "stop"), [0, 0])[1]:
+                current["readings"]["electricity", "stop"] = round(power_start + used, 4), None, ""
         # Some early days are only described in the Usage tab, whose date column has no heading.
         if "Usage" in book.sheetnames:
             for row in book["Usage"].iter_rows(values_only=True, max_col=2):
                 day = days.get(as_date(row[0])) if len(row) > 1 else None
-                if day and not day["description"] and row[1]:
-                    day["description"] = row[1].strip()
+                if day and not day["title"] and row[1]:
+                    day["title"] = row[1].strip()
         for day in days.values():
-            day["kind"] = day["kind"] or guess_kind(day["description"])
+            day["type"] = day["type"] or guess_type(day["title"])
         return days
 
     def add_workbook(self, days, book):
@@ -180,62 +189,81 @@ class Command(BaseCommand):
             if day is None:
                 note = (row["Notes"] or "").strip()
                 day = days[on] = {
-                    "date": on, "end_date": None, "source": "workbook",
-                    "description": note, "kind": guess_kind(note), "readings": readings,
+                    "date": on, "end_date": None, "title": note, "type": guess_type(note), "readings": readings,
                 }
             for key, (value, *_) in readings.items():
                 if key in day["readings"] and day["readings"][key][0] != value:
                     self.stdout.write(
-                        f"Differs: {on} {' '.join(key)}. Using {day['readings'][key][0]:f}; workbook has {value:f}"
+                        f"Differs: {on} {' '.join(key)}. Using {day['readings'][key][0]:.10g}; workbook has {value:.10g}"
                     )
-            day["steam_start"] = as_time(row["Start time"])
-            day["steam_end"] = as_time(row["End time"])
+            day["times"] = as_time(row["Start time"]), as_time(row["End time"])
 
     def save(self, day):
-        readings = day.pop("readings")
-        obj = OperatingDay(**day)
+        on, last = day["date"], day["end_date"] or day["date"]
+        obj = OperatingDay(
+            date=on, end_date=day["end_date"], title=day["title"][:200], event_type=self.types.get(day["type"])
+        )
         obj.full_clean()
         obj.save()
-        MeterReading.objects.bulk_create(
-            MeterReading(day=obj, meter=m, stage=s, value=v, original_value=old, note=why)
-            for (m, s), (v, old, why) in readings.items()
-        )
+        start, end = day.get("times") or (None, None)
+        times = {"start": moment(on, start or time(9)), "stop": moment(last, end or time(16, 30))}
+        readings = day["readings"]
+        store_rows, notes = [], []
+        for (meter, stage), (value, old, why) in readings.items():
+            series = self.series[meter]
+            if meter == "electricity" and Reading.objects.filter(in_window(on, last), series=series).exists():
+                continue  # the Pi's own readings are better
+            if stage == "start" and (meter, "light_up") in readings:
+                # Anything used before lighting up is not the boiler's, so the day starts from light-up.
+                notes.append((times["start"], f"{meter.capitalize()} meter was at {value:.10g} before light-up."))
+                continue
+            ts = times["stop" if stage == "stop" else "start"]
+            store_rows.append((series.pk, ts, value, ESTIMATED if old is None else CORRECTED))
+            if old is not None:
+                notes.append((ts, f"{meter.capitalize()} {stage} corrected from {old:.10g} to {value:.10g}. {why}"))
+        store(store_rows)
+        LogEntry.objects.bulk_create(LogEntry(ts=ts, text=text) for ts, text in notes)
 
     def compare(self, day, held):
         """Point out changes made to the spreadsheet since a day was added."""
-        if held.source == "paper":
+        if Sheet.objects.filter(date=held.date, status=Sheet.Status.APPROVED).exists():
             return
-        old = {(r.meter, r.stage): r.value for r in held.readings.all()}
-        for key, (value, *_) in day["readings"].items():
-            if old.get(key) != value:
-                self.stdout.write(f"Changed since import, not updated: {held.date} {' '.join(key)} is now {value:f}")
+        for (meter, stage), (value, *_) in day["readings"].items():
+            if meter == "electricity" or (stage == "start" and (meter, "light_up") in day["readings"]):
+                continue
+            readings = Reading.objects.filter(in_window(held.date, held.end_date), series=self.series[meter])
+            if not readings.filter(value=value).exists():
+                self.stdout.write(f"Changed since import, not updated: {held.date} {meter} {stage} is now {value:.10g}")
 
     def add_historic(self, book):
+        series = {(s.asset.name, s.key): s for s in Series.objects.filter(asset__name__in=OLD_BOILERS)}
+        names = {"Lanc": "Lancashire boiler", "Lancashire": "Lancashire boiler"}
         added = 0
         for row in book["Historic Data"].iter_rows(values_only=True, max_col=6):
             on, boiler = as_date(row[0]), row[1]
             # The Beel boiler's days are also in Raw Data.
             if not on or not boiler or boiler.startswith("Beel"):
                 continue
-            on, _, note = self.fix("historic", on, "date", on)
-            boiler = {"Lanc": "Lancashire"}.get(boiler, boiler)
-            _, created = HistoricDay.objects.get_or_create(
-                date=on, boiler=boiler, defaults={"hours": row[4], "gas_m3": number(row[5]), "note": note}
-            )
+            on, old, why = self.fix("historic", on, "date", on)
+            boiler = names.get(boiler, boiler if boiler.endswith("boiler") else f"{boiler} boiler")
+            if (boiler, "gas") not in series:
+                raise CommandError(f"Unknown boiler in Historic Data on {on}: {boiler}")
+            ts = moment(on, time(12))
+            _, created = OperatingDay.objects.get_or_create(date=on)
+            if created and old:
+                LogEntry.objects.create(ts=ts, text=f"Date corrected from {old}. {why}")
+            values = {"hours": number(row[4]), "gas": number(row[5])}
+            store([(series[boiler, k].pk, ts, v, ESTIMATED) for k, v in values.items() if v is not None])
             added += created
         self.stdout.write(f"Added {added} days for the older boilers.")
 
     def report(self):
-        """List readings that go backwards, for a person to look at."""
-        last = {}
-        for day in OperatingDay.objects.order_by("date").prefetch_related("readings"):
-            for meter, stages in stored_readings(day).items():
-                start, end = first_and_last(stages)
-                if start is not None and end is not None and end < start:
-                    self.stdout.write(f"Look at: {day.date} {meter} ends at {end:f}, below its start of {start:f}")
-                if start is not None and meter in last and start < last[meter] - TOLERANCE:
+        """List meter readings that go backwards, for a person to look at."""
+        for name in ("gas", "feed", "softened"):
+            last = None
+            for r in Reading.objects.filter(series=self.series[name]).order_by("ts"):
+                if last is not None and r.value < last - TOLERANCE:
                     self.stdout.write(
-                        f"Look at: {day.date} {meter} starts at {start:f}, {last[meter] - start:f} below the day before"
+                        f"Look at: {timezone.localtime(r.ts):%Y-%m-%d} {name} is {r.value:.10g}, below {last:.10g} before it"
                     )
-                if end is not None:
-                    last[meter] = end
+                last = r.value
