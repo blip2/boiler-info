@@ -318,7 +318,7 @@
           "custom": {
             "fillOpacity": 90,
             "lineWidth": 0,
-            "insertNulls": 300000
+            "spanNulls": 300000
           },
           "color": {
             "mode": "thresholds"

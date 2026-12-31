@@ -12,5 +12,6 @@ datasources:
       sslmode: disable
       postgresVersion: 1500
       maxOpenConns: 10
+      timeInterval: 1s # the default is 1m, which hides detail when zoomed in
     secureJsonData:
       password: $GRAFANA_DB_PASSWORD
