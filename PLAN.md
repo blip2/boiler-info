@@ -10,7 +10,7 @@ Status: platform agreed 30 December 2026. Code for stages 1 to 3 is written but 
  ┌──────────────────────┐            ┌────────────────────────────────────────┐
  │ Modbus I/O + meter   │            │ app      Django: forms, review,        │
  │   ↓                  │  HTTPS     │          Pi ingest API, MCP endpoint   │
- │ poll.py → SQLite     │ ─────────→ │ db       PostgreSQL 18: everything     │
+ │ poll.py → SQLite     │ ─────────→ │ db       PostgreSQL 19: everything     │
  │ (queue + 90 days)    │  outbound  │ grafana  public dashboards, alerts     │
  └──────────────────────┘  only      │ backup   nightly dump, copied off-site │
  Paper sheet → scan → Claude via MCP └────────────────────────────────────────┘
@@ -42,7 +42,7 @@ is powered. That is about 2 million rows a year.
 
 | | Recommended | Alternative | Why not the alternative |
 |---|---|---|---|
-| Database | PostgreSQL 18 | TimescaleDB | Not needed at this volume, and complicates restores. It is an extension, so can be added later |
+| Database | PostgreSQL 19 | TimescaleDB | Not needed at this volume, and complicates restores. It is an extension, so can be added later |
 | | | Keep InfluxDB 2, add Postgres | Smallest change, with built-in Pi replication, but leaves two databases and awkward joins |
 | Data entry | Django + HTMX | NocoDB, Baserow or Directus | Quick for tables; poor fit for the engine grid, meter continuity checks and draft approval |
 | Dashboards | Grafana | Metabase | Better for ad hoc tables, weaker for live data and alerts. Can be added later on the same database |

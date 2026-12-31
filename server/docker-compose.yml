@@ -20,7 +20,7 @@ services:
 
   nginx:
     logging: *logging
-    image: nginx:1.27-alpine
+    image: nginx:1.31-alpine
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
@@ -32,7 +32,7 @@ services:
 
   db:
     logging: *logging
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -47,7 +47,7 @@ services:
 
   grafana:
     logging: *logging
-    image: grafana/grafana-oss:13.0.2
+    image: grafana/grafana:13.4.1
     user: "0"
     environment:
       GF_SERVER_ROOT_URL: https://boiler.blip2.net/
@@ -66,7 +66,7 @@ services:
 
   backup:
     logging: *logging
-    image: prodrigestivill/postgres-backup-local:18
+    image: prodrigestivill/postgres-backup-local:19
     environment:
       POSTGRES_HOST: db
       POSTGRES_DB: ${POSTGRES_DB}
