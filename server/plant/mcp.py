@@ -93,7 +93,7 @@ def list_scans(request):
             "scan_id": s.pk, "name": s.name, "uploaded": s.uploaded_at.date(), "pages": s.page_count,
             "unread_pages": s.unread_pages(),
         }
-        for s in Scan.objects.prefetch_related("sheets")[:50]
+        for s in Scan.objects.prefetch_related("sheets")
     ])]
 
 
