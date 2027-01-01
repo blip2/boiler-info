@@ -40,36 +40,15 @@ def lit_share(runs, burner, dates):
     return [[g, 100 * float(np.mean(found[g]))] for g in LIT_GROUPS if g in found]
 
 
-def build(days, runs, burner, steam, pounds_per_kwh, steam_days, terms, solve, spread):
+def build(days, runs, burner, steam, pounds_per_kwh, steam_days):
     """`days` are the running days with a full burner record."""
     lit = burner[burner.stop - burner.start >= SHORTEST]
-    days = days.assign(starts=lit.groupby("date").size()).dropna(subset=["starts", "temperature"])
-    if len(days) < 20:
-        return None
-    x = np.column_stack([np.ones(len(days)), days[[*terms, "starts"]].astype(float)])
-    months = np.array([f"{d:%Y-%m}" for d in days.index])
-    gas = days.gas_m3.to_numpy(float)
-    effect, error = solve(x, gas)[-1], np.sqrt(spread(x, gas, months)[-1, -1])
-    low, high = (start_kwh(s) * pounds_per_kwh for s in (PURGE, SEQUENCE))
-    starts = float(days.starts.mean())
-    rate = {k: steam["phases"][k]["rate"] for k in ("kept_warm", "four")}
-    # Without Bull the burner is left on low fire nearly all day, so the gas meter shows what low fire uses.
-    big = set(runs.date[runs.engine.isin(["Bull", "90 Inch"])])
-    low_days = days[[d not in big for d in days.index]]
-    low_gas = low_days.gas_m3 / low_days.burner
+    starts = float(lit.groupby("date").size().reindex(days.index).mean())
+    low, high = (start_kwh(s) * pounds_per_kwh * starts * steam_days for s in (PURGE, SEQUENCE))
     return {
-        "lit": lit_share(runs, lit, days.index), "low_days": len(low_days),
-        "low_gas": float(low_gas.median()) if len(low_days) else None,
-        "low_gas_share": 100 * float(low_gas.median()) * GAS_ENERGY / FULL_INPUT if len(low_days) else None,
-        "points": [[str(d), int(t.starts), round(t.gas_m3)] for d, t in days.iterrows()],
-        "days": len(days), "starts": starts, "correlation": float(days.starts.corr(days.gas_m3)),
-        "effect": float(effect), "effect_low": float(effect - 1.96 * error), "effect_high": float(effect + 1.96 * error),
-        "pence_low": 100 * low, "pence_high": 100 * high,
-        "day_low": low * starts, "day_high": high * starts,
-        "year_low": round(low * starts * steam_days, -1), "year_high": round(high * starts * steam_days, -1),
-        "colder": 100 * (start_kwh(1, 0) / start_kwh(1, 20) - 1),
+        "lit": lit_share(runs, lit, days.index), "starts": starts,
+        "year_low": round(low, -1), "year_high": round(high, -1),
         "low_fire": {k: 100 * v / RATED for k, v in LOW_FIRE.items()},
-        "tenth_rate": FULL_INPUT / 10 / GAS_ENERGY, "sequence": SEQUENCE, "purge": PURGE,
-        "warm_share": 100 * rate["kept_warm"] / LOW_FIRE["value"],
-        "warm_load": 100 * rate["kept_warm"] / RATED, "four_load": 100 * rate["four"] / RATED,
+        "low_rate": FULL_INPUT * LOW_FIRE["value"] / RATED / GAS_ENERGY,
+        "warm_load": 100 * steam["phases"]["kept_warm"]["rate"] / RATED, "four_load": 100 * steam["phases"]["four"]["rate"] / RATED,
     }

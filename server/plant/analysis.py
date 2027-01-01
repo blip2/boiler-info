@@ -296,11 +296,10 @@ def build(temperatures):
         "weekend": typical_operation(found, price, lambda o: o["steam_days"] == 2 and not o["events"]),
         "event": typical_operation(found, price, lambda o: o["kind"] == "event"),
         "run": RUN, "warm_up": WARM_UP, "scenarios": None,
-        "engine_parts": {k: main["hours"] * v for k, v in span(effects[1], errors[1]).items()},
         "hour_pounds": price * float(effects[1]), "open_pounds": price * float(effects[2]),
         "efficiency_point": steam_data and round(year["boiler"]["pounds"] / (steam_data["efficiency"] + 1), -1), "carbon": round(main["total"] * steam_meter.GAS_ENERGY * CARBON, -1),
         "burner": steam_data and burner_starts.build(
-            full, runs, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum()), TERMS, solve, spread),
+            full, runs, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum())),
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
         "steaming_hours": STEAMING_HOURS,

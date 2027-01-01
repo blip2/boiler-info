@@ -163,10 +163,9 @@ class AnalysisTests(Folder, TestCase):
         self.assertIn("Cover and insulate the feed tank", text)
 
     def test_burner_starts(self):
-        """Each day's burner is lit for its gas at 100 m3 an hour, in a number of starts that has no effect of its own."""
+        """Each day's burner is lit for its gas at 100 m3 an hour, in a different number of starts."""
         self.add_record()
         days, _, _, _ = analysis.load(self.temperatures)
-        days["burner"] = days.gas_m3 / 100
         runs = pd.DataFrame([{"date": day, "engine": "Triple", "start": 600, "stop": 660} for day in days.index])
         rows = []
         for i, (day, d) in enumerate(days.iterrows()):
@@ -174,14 +173,11 @@ class AnalysisTests(Folder, TestCase):
             rows += [{"date": day, "start": 600 + n * 60, "stop": 600 + n * 60 + lit} for n in range(5 + i % 7)]
             rows.append({"date": day, "start": 1400, "stop": 1400.1})  # a failed start
         phases = {k: {"rate": r} for k, r in (("kept_warm", 325), ("four", 900), ("bull", 1400), ("ninety", 1300))}
-        result = burner.build(days, runs, pd.DataFrame(rows), {"phases": phases}, 0.06, 25, analysis.TERMS, analysis.solve, analysis.spread)
-        self.assertEqual([p[1] for p in result["points"]][:3], [5, 6, 7])
-        self.assertAlmostEqual(result["effect"], 0, places=5)
+        result = burner.build(days, runs, pd.DataFrame(rows), {"phases": phases}, 0.06, 25)
+        self.assertAlmostEqual(result["starts"], np.mean([5 + i % 7 for i in range(len(days))]))
         self.assertAlmostEqual(result["warm_load"], 100 * 325 / steam.RATED)
-        self.assertAlmostEqual(result["warm_share"], 25)
         self.assertEqual([name for name, _ in result["lit"]], ["1 or 2 hall engines"])
-        self.assertAlmostEqual(result["low_gas"], 100)
-        self.assertLess(result["pence_low"], result["pence_high"])
+        self.assertLess(result["year_low"], result["year_high"])
 
     def test_year_includes_gas_between_days(self):
         self.add_record()
