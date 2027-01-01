@@ -2,7 +2,7 @@
   {
     "date": "2025-11-28",
     "title": "28 November 2025: hall engines and Boulton & Watt, for an evening hire",
-    "warm_rate": "kept_warm",
+    "warm_rate": "kept_warm", "steady_rate": "kept_warm",
     "others_shut": ["16:50", "17:43"],
     "runs": [
       ["Dancers End", "16:56", "17:04"], ["Easton & Amos", "17:07", "17:17"], ["Waddon", "17:33", "17:42"],
@@ -28,7 +28,7 @@
   {
     "date": "2025-11-29",
     "title": "29 November 2025: Bull and 90 Inch, for testing",
-    "warm_rate": "pipes",
+    "warm_rate": "pipes", "steady_rate": "jackets",
     "runs": [["Bull", "16:12", "16:27"], ["90 Inch", "17:10", "17:32"]],
     "events": [
       ["11:35", "Steam let into the pipes"], ["11:58", "Bull warming"], ["12:15", "90 Inch steam on"], ["12:42", "Crown valve fully open"],

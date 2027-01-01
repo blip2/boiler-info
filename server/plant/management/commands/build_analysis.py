@@ -43,7 +43,7 @@ class Command(BaseCommand):
         except analysis.NotEnoughData as e:
             raise CommandError(f"The page was not changed. {e}")
         chart_data = {k: page[k] for k in (
-            "days", "price", "typical", "examples", "steam_days_a_year", "model", "limits", "engines_at_once", "steam", "compare",
+            "days", "price", "typical", "examples", "steam_days_a_year", "model", "limits", "engines_at_once", "steam", "burner",
         )}
         html = render_to_string("plant/analysis.html", {**page, "chart_data": chart_data, "built": timezone.localtime()})
         shutil.copyfile(PLOTLY, folder / PLOTLY.name)
