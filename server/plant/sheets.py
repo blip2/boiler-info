@@ -18,6 +18,7 @@ METERS = {"gas": "Gas meter", "feed": "Feed water meter", "softened": "Softened 
 STAGES = ["start", "post_circulating", "pre_blowdown", "post_blowdown", "stop"]
 # Used before December 2023, and never on a sheet.
 OLD_BOILERS = ["Lancashire boiler", "Stone Vapor boiler"]
+SHEETS_BEGAN = date(2023, 12, 1)
 GAUGES = {"boiler_psi": "Beel boiler", "line_psi": "Steam main"}
 
 # The feed meter is often read a few litres low the next morning.
@@ -385,6 +386,44 @@ GUIDE = """Submit one JSON object for each operating day (usually the front and 
 - Leave out the checks, crew, inspector's name and signature, and names in the comments.
 - unclear: everything doubtful, in a few words, for the person who approves it.
 """
+
+
+def days_without_sheets():
+    """Past days that have no sheet, not even a draft, newest first.
+
+    These are the operating days in the records, and any other day when the Pi saw the burner running.
+    Days of the older boilers are left out, because they never had sheets.
+    """
+    with connection.cursor() as c:
+        c.execute("""
+            SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date, sum(seconds) / 3600
+            FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND "on" GROUP BY 1
+        """)
+        burner = dict(c.fetchall())
+    recorded = {d.date: d for d in OperatingDay.objects.filter(date__gte=SHEETS_BEGAN).select_related("event_type")}
+    spans = {d.date: d.end_date or d.date for d in recorded.values()}
+    sheets = {}
+    for sheet in Sheet.objects.all():
+        end = spans.get(sheet.date, sheet.date)
+        if sheet.status == Sheet.Status.DRAFT:  # its end date is not in the records yet
+            try:
+                end = max(end, date.fromisoformat(sheet.contents["end_date"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+        sheets[sheet.date] = max(end, sheets.get(sheet.date, end))
+
+    def within(day, ranges):
+        return any(first <= day <= last for first, last in ranges.items())
+
+    today = (timezone.localtime() - timedelta(hours=4)).date()  # may still be running
+    days = set(recorded) | {day for day in burner if not within(day, spans)}
+    return [
+        {
+            "date": day, "end_date": spans.get(day, day), "record": recorded.get(day),
+            "burner": sum(h for d, h in burner.items() if day <= d <= spans.get(day, day)),
+        }
+        for day in sorted(days, reverse=True) if spans.get(day, day) < today and not within(day, sheets)
+    ]
 
 
 def form_guide():

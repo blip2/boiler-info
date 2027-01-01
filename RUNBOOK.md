@@ -126,6 +126,8 @@ has the reason on a line starting with "CIMD". Wait a minute after a failure bef
 3. Open each draft, compare it with the scan, correct it and press Approve. This replaces what the spreadsheet had for the
    same meters on that date.
 
+"Days without a sheet" on the same page lists past days that are in the records, or when the burner ran, and have no sheet or draft.
+
 Always check the engine times by eye. An approved sheet can be corrected later: "Correct this sheet" starts a new draft.
 
 Checks, crew and signatures are not recorded. Add new event types and engines in the admin site.

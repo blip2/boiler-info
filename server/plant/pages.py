@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import scans
 from .models import Asset, EventType, Scan, Sheet
-from .sheets import METERS, STAGES, approve, previous_readings, read_sheet, submit
+from .sheets import METERS, STAGES, approve, days_without_sheets, previous_readings, read_sheet, submit
 
 FORM_STAGES = {
     "gas": ["start", "stop"],
@@ -112,7 +112,7 @@ def home(request):
         reader = read_sheet(sheet.contents)
         sheet.to_check = len(reader.errors) + len(reader.warnings)
     return render(request, "plant/home.html", {
-        "drafts": drafts, "scans": all_scans,
+        "drafts": drafts, "scans": all_scans, "missing": days_without_sheets(),
         "approved": Sheet.objects.filter(status=Sheet.Status.APPROVED).select_related("approved_by")[:15],
     })
 
