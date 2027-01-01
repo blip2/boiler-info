@@ -57,10 +57,12 @@ TARIFF = """
 SELECT unit_rate::float8, vat_percent::float8, pounds_per_kwh::float8 FROM public_data.tariff
 WHERE fuel = 'gas' AND valid_from <= %s ORDER BY valid_from DESC LIMIT 1
 """
-YEAR = """
-SELECT event_type, gas_m3, other_gas_m3 FROM public_data.daily_use
-WHERE date > %s::date - 365 AND date <= %s::date
+OPERATIONS = """
+SELECT date, event_type, gas_m3, other_gas_m3 FROM public_data.daily_use WHERE date >= %s ORDER BY date
 """
+LONGEST_REST = 3  # days between two days of the same operation
+RUN = 0.5  # hours that Bull usually runs on a steam day
+WARM_UP = 4.75  # hours that Bull and the 90 Inch were warmed on 29 November 2025, on average
 CARBON = 0.183  # kg of CO2e for each kWh of gas, from the UK government's conversion factors
 
 
@@ -152,15 +154,88 @@ def within_days(days, runs, burner):
     return {"effect": solve(x, y).sum(), "error": float(np.sqrt(covariance.sum())), "days": table.day.nunique()}
 
 
-def year_use(last, price):
-    """Where the last year's gas went: everything through the meter, not only the boiler's."""
-    table = read(YEAR, (last, last)).fillna({"gas_m3": 0, "other_gas_m3": 0})
-    other = table.event_type.isin(NOT_RUNNING_DAYS)
-    parts = {"running": table.gas_m3[~other].sum(), "warm_ups": table.gas_m3[other].sum(), "between": table.other_gas_m3.sum()}
-    parts["total"] = sum(parts.values())
-    return {k: {"gas": float(v), "pounds": float(v) * price, "share": 100 * float(v) / parts["total"]} for k, v in parts.items()} | {
-        "running_days": int((~other).sum()), "warm_up_days": int(other.sum()),
+def dates(first, last):
+    if first == last:
+        return f"{first.day} {first:%b %Y}"
+    return f"{first.day}{'' if first.month == last.month else f' {first:%b}'} to {last.day} {last:%b %Y}"
+
+
+def note(days, kinds):
+    """What else is in a steam weekend's gas besides a warm-up and two steam days."""
+    steam_days = int((days.event_type == "Steam up").sum())
+    if not steam_days:
+        return ""
+    parts = [f"{steam_days} steam days"] if steam_days > 2 else []
+    parts += ["hire or event"] if kinds - {"Steam up"} else []
+    parts += ["tests"] if "Test or inspection" in set(days.event_type) else []
+    return " and ".join(parts)
+
+
+def operations(price):
+    """Each time the boiler was brought into steam: the warm-up and the days that followed it, and the gas used between them."""
+    table = read(OPERATIONS)
+    new = (table.date.diff().map(lambda d: d.days if pd.notna(d) else 99) > LONGEST_REST) | (
+        (table.event_type == "Warm up") & (table.event_type.shift() != "Warm up"))
+    found = []
+    for _, days in table.groupby(new.cumsum()):
+        kinds = set(days.event_type) - set(NOT_RUNNING_DAYS)
+        found.append({
+            "first": days.date.iloc[0], "last": days.date.iloc[-1], "label": dates(days.date.iloc[0], days.date.iloc[-1]),
+            "note": note(days, kinds), "kind": "weekend" if "Steam up" in kinds else "event" if kinds else "other",
+            "steam_days": int((days.event_type == "Steam up").sum()), "events": bool(kinds - {"Steam up"}),
+            "warmed": "Warm up" in set(days.event_type), "complete": bool(days.gas_m3.notna().all()),
+            "gas": float(days.gas_m3.sum()), "pounds": float(days.gas_m3.sum()) * price, "between": float(days.other_gas_m3.sum()),
+        })
+    return found
+
+
+def year_use(found, last, price):
+    """The last year's gas by kind of operation."""
+    recent = [o for o in found if o["last"] > last - pd.Timedelta(days=365)]
+    gas = {kind: sum(o["gas"] for o in recent if o["kind"] == kind) for kind in ("weekend", "event", "other")}
+    gas["boiler"] = sum(gas.values())
+    gas["between"] = sum(o["between"] for o in recent)
+    everything = gas["boiler"] + gas["between"]
+    most = max(o["pounds"] for o in recent)
+    return {k: {"gas": v, "pounds": v * price, "share": 100 * v / everything} for k, v in gas.items()} | {
+        "operations": [{**o, "width": 100 * o["pounds"] / most} for o in recent],
+        "counts": {kind: sum(o["kind"] == kind for o in recent) for kind in ("weekend", "event", "other")},
     }
+
+
+def typical_operation(found, price, chosen):
+    gas = [o["gas"] for o in found if o["warmed"] and o["complete"] and chosen(o)]
+    return {"gas": float(np.median(gas)), "pounds": float(np.median(gas)) * price, "count": len(gas)} if gas else None
+
+
+def bull_cost(days, runs):
+    """What Bull adds to a day's gas, from the few days it did not run. It includes warming the engine."""
+    bull = runs[runs.engine == "Bull"].groupby("date").hours.sum().reindex(days.index, fill_value=0)
+    table = days.assign(others=days.hours - bull, bull=(bull > 0).astype(float)).dropna(subset=["temperature"])
+    without = int((table.bull == 0).sum())
+    if without < 3 or without == len(table):
+        return None
+    x = np.column_stack([np.ones(len(table)), table[["others", "length", "temperature", "bull"]].astype(float)])
+    y = table.gas_m3.to_numpy(float)
+    effects = solve(x, y)
+    variance = ((y - x @ effects) ** 2).sum() / (len(y) - x.shape[1])
+    return {**span(effects[-1], np.sqrt(np.linalg.pinv(x.T @ x)[-1, -1] * variance)), "without": without,
+        "without_steam": int(((table.bull == 0) & (table.event_type == "Steam up")).sum()),
+        "hours": float(bull[table.index[table.event_type == "Steam up"]].median()), "others": [float(table.others.min()), float(table.others.max())]}
+
+
+def scenarios(day, bull, cornish):
+    """Days that could be chosen, with Bull and the 90 Inch run for RUN hours. On their own, they also pay for the hot pipes."""
+    cost = {name: e["warming"] * WARM_UP + e["running"] * RUN for name, e in cornish["engines"].items()}
+    pipes = cornish["pipes"]
+    rows = [("Typical steam day, without Bull", day - bull)] if bull else []
+    rows += [
+        ("Typical steam day", day), ("Typical steam day, and the 90 Inch", day + cost["90 Inch"]),
+        ("Bull only", cost["Bull"] + pipes * (WARM_UP + RUN)), ("90 Inch only", cost["90 Inch"] + pipes * (WARM_UP + RUN)),
+        ("Bull and 90 Inch only", sum(cost.values()) + pipes * (WARM_UP + 2 * RUN)),
+    ]
+    most = max(v for _, v in rows)
+    return [{"name": n, "pounds": v, "width": 100 * v / most} for n, v in rows]
 
 
 def span(value, error):
@@ -206,7 +281,9 @@ def build(temperatures):
     last_year = steam.index > days.index[-1] - pd.Timedelta(days=365)
     full = days[(days.gas_m3 / days.burner).between(*BURNER_RATE)]
     tariff = read(TARIFF, (days.index[-1],)).iloc[0]
-    year = year_use(days.index[-1], price)
+    found = operations(price)
+    year = year_use(found, days.index[-1], price)
+    bull = bull_cost(days, runs)
     main = next(e for e in examples if e["label"] == "Typical steam day")
     result = {
         "days": [one_day(date, d) for date, d in days.iterrows()],
@@ -215,10 +292,15 @@ def build(temperatures):
         "per_engine_hour": span(effects[1], errors[1]), "per_hour_open": span(effects[2], errors[2]),
         "per_degree_colder": float(-effects[3]), "pence": 100 * price, "tariff": tariff.to_dict(), "tariff_pence": 100 * float(tariff.pounds_per_kwh),
         "pounds_per_degree": float(-effects[3]) * price, "cold_day": float(-effects[3]) * price * 20,
-        "year": year, "hour_pounds": price * float(effects[1]), "open_pounds": price * float(effects[2]),
-        "efficiency_point": steam_data and round(year["running"]["pounds"] / (steam_data["efficiency"] + 1), -1), "carbon": round(main["total"] * steam_meter.GAS_ENERGY * CARBON, -1),
+        "year": year, "bull": bull and {**bull, "pounds": {k: bull[k] * price for k in ("value", "low", "high")}},
+        "weekend": typical_operation(found, price, lambda o: o["steam_days"] == 2 and not o["events"]),
+        "event": typical_operation(found, price, lambda o: o["kind"] == "event"),
+        "run": RUN, "warm_up": WARM_UP, "scenarios": None,
+        "engine_parts": {k: main["hours"] * v for k, v in span(effects[1], errors[1]).items()},
+        "hour_pounds": price * float(effects[1]), "open_pounds": price * float(effects[2]),
+        "efficiency_point": steam_data and round(year["boiler"]["pounds"] / (steam_data["efficiency"] + 1), -1), "carbon": round(main["total"] * steam_meter.GAS_ENERGY * CARBON, -1),
         "burner": steam_data and burner_starts.build(
-            full, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum()), TERMS, solve, spread),
+            full, runs, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum()), TERMS, solve, spread),
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
         "steaming_hours": STEAMING_HOURS,
@@ -234,7 +316,10 @@ def build(temperatures):
         "engines_at_once": [float((days.hours / days.length).min()), float((days.hours / days.length).max())],
     }
     if steam_data:
-        rows = [("Cover and insulate the feed tank", result["tank_year"], ""), ("Warm up for half an hour less", result["half_hour_year"], "")]
+        result["scenarios"] = scenarios(main["cost"], bull and bull["value"] * price, steam_data["cornish"])
+        engine = steam_data["cornish"]["engines"]["Bull"]
+        result["bull_metered"] = engine["warming"] * engine["warm_hours"] + engine["running"] * RUN
+        rows = [("Cover and insulate the feed tank", result["tank_year"], ""), ("Everything warm for half an hour less", result["half_hour_year"], "")]
         if result["burner"]:
             b = result["burner"]
             rows += [("Burner: no cycling", b["year_high"], f"£{b['year_low']:.0f} to £{b['year_high']:.0f}"), ("Burner: each point of efficiency", result["efficiency_point"], "")]

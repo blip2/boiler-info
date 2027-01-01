@@ -25,8 +25,6 @@ STEAM_HEAT = (STEAM - COLD) / 3600  # kWh in 1 kg of steam at 6 bar, more than i
 # kW lost by 1 m2 of the tank at 65°C, in a hall at 18°C: bare side, and open water, where 5 kg evaporates an hour. Both rough.
 BARE_HEAT, OPEN_HEAT = 0.55, 3.5
 PREHEATED = (TANK - COLD) / (STEAM - COLD)  # steam to heat the feed tank, as a share of the feed
-CORNISH_RUN = 0.5  # hours. Bull's usual run on a steam day
-
 FLOW = """
 SELECT r.ts::date AS date, extract(epoch FROM r.ts - r.ts::date)::float8 / 60 AS minute, r.value
 FROM (
@@ -145,10 +143,9 @@ def build(read, price, hours):
 
 
 def cornish(flow, rate, pounds_per_kg):
-    """What Bull and the 90 Inch cost for a run of CORNISH_RUN hours, warmed as they were on 29 November 2025.
+    """What an hour of warming, running, and keeping the pipes hot costs for Bull and the 90 Inch, from 29 November 2025.
 
-    Each is warmed in stages, and the steam above what flowed before a stage is taken to be for the engine being opened up.
-    On its own, an engine also has to pay for the steam the pipes take for the whole time.
+    Each was warmed in stages, and the steam above what flowed before a stage is taken to be for the engine being opened up.
     """
     def extra(start, stop, before):
         start, stop = minutes(start), minutes(stop)
@@ -166,19 +163,12 @@ def cornish(flow, rate, pounds_per_kg):
         "90 Inch": (extra("12:15", "12:42", rate["bull_warm"]) + jacket * hours("12:48", "16:02") + extra("15:36", "16:02", open_bull)
                     + extra("16:48", "17:10", rate["pipes"]), rate["ninety"] - rate["pipes"], hours("12:15", "17:10")),
     }
-    rows = []
-    def add(name, warming, running, pipes):
-        parts = [max(v, 0) * pounds_per_kg for v in (warming, running, pipes)]
-        rows.append({"name": name, "warming": parts[0], "running": parts[1], "pipes": parts[2], "total": sum(parts)})
-    for name, (warming, running, hot) in kg.items():
-        add(f"{name}, added to a steam day", warming, running * CORNISH_RUN, 0)
-        add(f"{name} on its own", warming, running * CORNISH_RUN, rate["pipes"] * (hot + CORNISH_RUN))
-    add("Both, with no other engines", sum(k[0] for k in kg.values()), sum(k[1] for k in kg.values()) * CORNISH_RUN,
-        rate["pipes"] * (hours("11:35", "17:10") + 2 * CORNISH_RUN))
-    most = max(r["total"] for r in rows) or 1
-    for r in rows:
-        r["widths"] = {k: 100 * r[k] / most for k in ("warming", "running", "pipes")}
-    return rows
+    return {
+        "pipes": rate["pipes"] * pounds_per_kg,
+        "engines": {name: {
+            "warm_hours": hot, "warming": max(warming, 0) / hot * pounds_per_kg, "running": max(running, 0) * pounds_per_kg,
+        } for name, (warming, running, hot) in kg.items()},
+    }
 
 
 def energy(flow, trial, runs, rate, gas):

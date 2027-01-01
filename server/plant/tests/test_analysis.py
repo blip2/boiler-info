@@ -151,8 +151,8 @@ class AnalysisTests(Folder, TestCase):
             self.assertAlmostEqual(energy["steam"], day["total"] * steam.STEAM_HEAT)
         # Bull ran for 15 minutes at 600 kg/h more than the pipes take.
         self.assertAlmostEqual([u["kg"] for u in result["days"][1]["energy"]["rows"] if u["name"] == "Bull running"][0], 150, delta=5)
-        bull = result["cornish"][1]  # on its own, for half an hour
-        self.assertAlmostEqual(bull["running"], 300 * result["gas_per_kg"] * page["price"])
+        bull = result["cornish"]["engines"]["Bull"]
+        self.assertAlmostEqual(bull["running"], 600 * result["gas_per_kg"] * page["price"])
         self.assertAlmostEqual(bull["warming"], 0)
         second = result["days"][1]
         running = (15 + 22) * 20  # kg
@@ -166,24 +166,51 @@ class AnalysisTests(Folder, TestCase):
         """Each day's burner is lit for its gas at 100 m3 an hour, in a number of starts that has no effect of its own."""
         self.add_record()
         days, _, _, _ = analysis.load(self.temperatures)
+        days["burner"] = days.gas_m3 / 100
+        runs = pd.DataFrame([{"date": day, "engine": "Triple", "start": 600, "stop": 660} for day in days.index])
         rows = []
         for i, (day, d) in enumerate(days.iterrows()):
             lit = d.gas_m3 / 100 * 60 / (5 + i % 7)
             rows += [{"date": day, "start": 600 + n * 60, "stop": 600 + n * 60 + lit} for n in range(5 + i % 7)]
             rows.append({"date": day, "start": 1400, "stop": 1400.1})  # a failed start
         phases = {k: {"rate": r} for k, r in (("kept_warm", 325), ("four", 900), ("bull", 1400), ("ninety", 1300))}
-        result = burner.build(days, pd.DataFrame(rows), {"phases": phases}, 0.06, 25, analysis.TERMS, analysis.solve, analysis.spread)
+        result = burner.build(days, runs, pd.DataFrame(rows), {"phases": phases}, 0.06, 25, analysis.TERMS, analysis.solve, analysis.spread)
         self.assertEqual([p[1] for p in result["points"]][:3], [5, 6, 7])
         self.assertAlmostEqual(result["effect"], 0, places=5)
-        self.assertAlmostEqual(result["loads"][0][1], 100 * 325 / steam.RATED)
+        self.assertAlmostEqual(result["warm_load"], 100 * 325 / steam.RATED)
         self.assertAlmostEqual(result["warm_share"], 25)
+        self.assertEqual([name for name, _ in result["lit"]], ["1 or 2 hall engines"])
+        self.assertAlmostEqual(result["low_gas"], 100)
         self.assertLess(result["pence_low"], result["pence_high"])
 
     def test_year_includes_gas_between_days(self):
         self.add_record()
         year = analysis.build(self.temperatures)["year"]
         self.assertAlmostEqual(year["between"]["gas"], 5 * 23)
-        self.assertAlmostEqual(year["total"]["gas"], self.meter - 1000 - 5)
+        self.assertAlmostEqual(year["boiler"]["gas"] + year["between"]["gas"], self.meter - 1000 - 5)
+
+    def test_warm_up_goes_with_the_days_after_it(self):
+        gas = [self.add_day(START + timedelta(days=n), kind, gas=amount) for n, kind, amount in (
+            (0, "Warm up", 100), (1, "Steam up", 500), (2, "Steam up", 400),
+            (3, "Warm up", 80), (4, "Hire event", 300), (20, "Test or inspection", 50),
+        )]
+        found = analysis.operations(0.5)
+        self.assertEqual([o["kind"] for o in found], ["weekend", "event", "other"])
+        self.assertEqual([round(o["gas"]) for o in found], [1000, 380, 50])
+        self.assertAlmostEqual(found[0]["pounds"], 500)
+        self.assertEqual(sum(gas), 1430)
+        self.assertEqual(analysis.typical_operation(found, 0.5, lambda o: o["kind"] == "event")["count"], 1)
+
+    def test_bull_cost_comes_from_days_without_it(self):
+        random = np.random.default_rng(5)
+        for i in range(30):
+            stop, outside, bull = 14 + random.integers(0, 5) / 2, int(random.integers(0, 20)), i % 5 > 0
+            waddon = 12.5 + random.integers(0, 4) / 2
+            self.add_day(START + timedelta(days=7 * i), temperature=outside, gas=300 + 15 * (stop - 11 + waddon - 12) + 20 * (stop - 11) - 5 * outside + 60 * bull,
+                         runs=[("Triple", 11, stop), ("Waddon", 12, waddon)] + ([("Bull", 12, 12.5)] if bull else []))
+        bull = analysis.build(self.temperatures)["bull"]
+        self.assertAlmostEqual(bull["value"], 60, places=3)
+        self.assertEqual([bull["without"], bull["without_steam"], bull["hours"]], [6, 6, 0.5])
 
     def test_too_little_data_leaves_the_page_alone(self):
         (self.folder / "index.html").write_text("old")
