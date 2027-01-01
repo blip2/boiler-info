@@ -206,7 +206,7 @@ def build(temperatures):
         }
 
     within = within_days(days, runs, burner)
-    steam_data = steam_meter.build(read, price)
+    steam_data = steam_meter.build(read, price, STEAMING_HOURS)
     last_year = steam.index > days.index[-1] - pd.Timedelta(days=365)
     main = next(e for e in examples if e["label"] == "Typical steam day")
     return {
@@ -218,6 +218,7 @@ def build(temperatures):
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
         "steaming_hours": STEAMING_HOURS,
+        "tank_year": steam_data and steam_data["losses"]["day"] * int(last_year.sum()),
         "half_hour_year": steam_data and steam_data["warm_pounds"] / 2 * int(last_year.sum()),
         "steam": steam_data, "compare": steam_data and compare(days, runs, burner, steam_data),
         "model": {
