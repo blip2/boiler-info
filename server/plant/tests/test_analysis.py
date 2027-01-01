@@ -10,7 +10,7 @@ from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from plant import analysis, weather
+from plant import analysis, steam, weather
 from plant.models import EventType, OperatingDay, Series
 from plant.readings import store
 
@@ -118,6 +118,29 @@ class AnalysisTests(Folder, TestCase):
         self.assertIn("saved", self.build(side_effect=OSError("down")))
         self.assertEqual(json.loads((self.folder / "weather.json").read_text()), self.temperatures)
 
+    def test_steam_trials(self):
+        """A steady 600 kg/h with no engine running and 1,200 with any."""
+        self.add_record()
+        self.assertIsNone(analysis.build(self.temperatures)["steam"])
+        for trial in json.loads(steam.TRIALS.read_text()):
+            runs = [(steam.minutes(a), steam.minutes(b)) for _, a, b in trial["runs"]]
+            day = date.fromisoformat(trial["date"])
+            first = steam.minutes(trial["events"][0][0])
+            last = max(b for _, b in runs) + 30
+            self.put("Beel boiler", "steam_flow", day, [
+                (m / 60, 1200 if any(a <= m < b for a, b in runs) else 600) for m in range(first, last)
+            ] + [(last / 60, 0)])
+            self.add_day(day, "Test or inspection", gas=400)
+        result = analysis.build(self.temperatures)["steam"]
+        self.assertAlmostEqual(result["warm"], 600)
+        self.assertAlmostEqual(result["phases"]["four"]["rate"], 1200)
+        self.assertAlmostEqual(result["extra_gas"], 150 * result["gas_per_kg"])
+        second = result["days"][1]
+        running = (15 + 22) * 20  # kg
+        self.assertAlmostEqual(second["idle_share"], 100 * (1 - running / second["total"]), places=1)
+        self.build(return_value=self.temperatures)
+        self.assertIn("Steam minute by minute", (self.folder / "index.html").read_text())
+
     def test_too_little_data_leaves_the_page_alone(self):
         (self.folder / "index.html").write_text("old")
         self.add_record(5)
@@ -128,6 +151,17 @@ class AnalysisTests(Folder, TestCase):
     def test_no_records_at_all(self):
         with self.assertRaisesMessage(CommandError, "Only 0 days"):
             self.build(side_effect=OSError("down"))
+
+
+class SteamTests(SimpleTestCase):
+    def test_time_with_the_meter_off_counts_as_nothing(self):
+        flow = steam.Flow([0, 1, 2, 62, 63], [60, 60, 60, 60, 0])
+        self.assertAlmostEqual(flow.kg(), 3)
+        self.assertAlmostEqual(flow.average(0, 2), 60)
+
+    def test_gaps_between_overlapping_runs(self):
+        runs = [["A", 10, 30], ["B", 20, 25], ["C", 40, 50]]
+        self.assertEqual(steam.gaps(runs, 0, 60), [[0, 10], [30, 40], [50, 60]])
 
 
 class WeatherTests(SimpleTestCase):

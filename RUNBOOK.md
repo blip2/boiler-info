@@ -198,6 +198,9 @@ after approving sheets:
 The server must be able to reach `archive-api.open-meteo.com` for daily temperatures. They are saved in `server/analysis/weather.json`, so the page
 is still rebuilt when that site is down. If there is too little data, the command says so and leaves the last page in place.
 
+The steam charts use the meter readings from 28 and 29 November 2025, already in the database. What the engines were doing is in
+`server/plant/steam_trials.json`, which is public, so never put names or comments from the log sheets in it.
+
 It uses days from 23 November 2024 with both gas and engine times, and lists the days that lack engine times. The method is described in
 `server/plant/analysis.py`. Grafana's sidebar can't link to it, because Grafana looks for the address among its own pages.
 

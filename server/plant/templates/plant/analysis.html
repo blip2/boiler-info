@@ -45,7 +45,7 @@ legend { padding: 0; float: left; margin-right: 20px; }
 .key .dot { border-radius: 50%; }
 .key .diamond { width: 10px; height: 10px; border-radius: 1px; transform: rotate(45deg); background: var(--quiet); }
 .chart { width: 100%; }
-#parts { height: 250px; } #scatter { height: 420px; } #day { height: 340px; }
+#parts { height: 250px; } #scatter { height: 420px; } #day { height: 340px; } #rates { height: 400px; } #steam { height: 460px; }
 details { margin-top: 12px; }
 summary { cursor: pointer; color: var(--link); }
 .scroll { overflow: auto; max-height: 420px; }
@@ -134,15 +134,49 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
   <div id="day" class="chart" role="img" aria-label="When each engine ran, and when the burner was lit, on the chosen day."></div>
 </section>
 
+{% if steam %}
+<section class="panel">
+  <h2>Keeping the hall engines warm takes about half the steam of running them</h2>
+  <p>A steam meter recorded every second or so on 28 and 29 November 2025. With the hall engines and Boulton &amp; Watt warm but not turning, steam still flowed at about
+  {{ steam.warm|floatformat:0 }} kg an hour, which is about £{{ steam.warm_pounds|floatformat:0 }} of gas an hour. With all four hall engines running it was {{ steam.phases.four.rate|floatformat:0 }} kg an hour.</p>
+  <div class="key">
+    <span><i style="background:var(--aqua)"></i>Warming, no engine running</span>
+    <span><i style="background:var(--orange)"></i>Engines running</span>
+  </div>
+  <div id="rates" class="chart" role="img" aria-label="Average steam flow in each part of the two days. The figures are in the table below."></div>
+  <p class="quiet">Average steam, kg an hour, with the cost of the gas to make it. Bull and the 90 Inch each took more steam an hour than all four hall engines together, but each was
+  measured for only one short run.</p>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">What was happening</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th><th scope="col">Gas cost an hour</th></tr>
+    {% for p in steam.phases.values %}<tr><td>{{ p.label }}</td><td>{{ p.date|slice:"8:" }} Nov, {{ p.start }} to {{ p.stop }}</td><td>{{ p.rate|floatformat:0 }}</td><td>£{{ p.pounds|floatformat:0 }}</td></tr>
+    {% endfor %}</table></div></details>
+</section>
+
+<section class="panel">
+  <h2>Steam minute by minute</h2>
+  <p><label>Day <select id="steam-pick"></select></label></p>
+  <p class="quiet" id="steam-note"></p>
+  <div id="steam" class="chart" role="img" aria-label="Steam flow through the chosen day, above the times each engine ran."></div>
+  <p class="quiet">Dots mark what was done to the engines and valves. Hover over or tap one to read it.</p>
+  <details><summary>Show what happened as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">What happened</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th></tr>
+    {% for d in steam.days %}{% for e in d.events %}<tr><td>{{ e.2 }}</td><td>{{ d.date|slice:"8:" }} Nov, {{ e.1 }}</td><td>{{ e.3 }}</td></tr>
+    {% endfor %}{% endfor %}</table></div></details>
+</section>
+{% endif %}
+
 <section class="panel">
   <h2>How sure are we?</h2>
   <ul>
     {% if within %}<li><strong>A second method gives {{ within.value|floatformat:0 }} m³ for each engine-hour</strong> (likely range {{ within.low|floatformat:0 }} to
     {{ within.high|floatformat:0 }}), against {{ per_engine_hour.value|floatformat:0 }} m³ above. It looks at how hard the burner worked each half hour on {{ within_days }} steam days, as engines
     started and stopped, instead of comparing one day with another.</li>{% endif %}
+    {% if steam %}<li><strong>The steam meter points the same way.</strong> Running a hall engine that is already warm added steam worth about {{ steam.extra_gas|floatformat:0 }} m³ of gas an hour.
+    Keeping everything warm took about {{ steam.warm_gas|floatformat:0 }} m³ an hour, so much of the "fixed" and "length of day" gas is likely to be warming. This is from two days only, sharing all of
+    each day's gas across the steam it made.</li>{% endif %}
     <li><strong>The estimate explains {{ model.explained|floatformat:0 }}% of the difference between days.</strong> For a single day it is typically out by about {{ model.typical_error|floatformat:0 }} m³.</li>
     <li><strong>The split between "fixed" and "length of day" is rough.</strong> No day on record has steam up and no engines running, so the fixed part is worked out from days that did run.</li>
-    <li><strong>This cannot say which engine uses the most.</strong> The engines follow nearly the same timetable each day. Trying different timetables, or reading the gas
+    <li><strong>The daily records cannot say which engine uses the most.</strong> The engines follow nearly the same timetable each day. Trying different timetables, or reading the gas
     meter every hour, would show it.</li>
     <li><strong>Cold days use more gas</strong>: about {{ per_degree_colder|floatformat:0 }} m³ for each degree colder. Some of that may be the heating, as the meter also supplies the heating and the café kitchen.</li>
     {% if missing %}<li><strong>{{ missing|length }} running day{{ missing|pluralize }} could not be used</strong>, because the engine times have not been entered: {% for d in missing %}{{ d|date:"j M Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</li>{% endif %}
@@ -267,6 +301,54 @@ function drawDay() {
   }), config);
 }
 
+function drawRates() {
+  const phases = Object.values(D.steam.phases).sort((a, b) => a.rate - b.rate), narrow = innerWidth < 560;
+  const wrap = text => {  // break long labels near the middle
+    if (!narrow && text.length < 30) return text;
+    const spaces = [...text.matchAll(/ /g)].map(m => m.index), middle = text.length / 2;
+    const at = spaces.reduce((best, i) => Math.abs(i - middle) < Math.abs(best - middle) ? i : best, spaces[0]);
+    return text.slice(0, at) + "<br>" + text.slice(at + 1);
+  };
+  const names = phases.map(p => wrap(p.label)), top = Math.max(...phases.map(p => p.rate));
+  const label = p => `${Math.round(p.rate).toLocaleString("en-GB")}` + (narrow ? "" : ` kg/h, £${Math.round(p.pounds)} an hour`);
+  Plotly.react("rates", [{
+    type: "bar", orientation: "h", y: names, x: phases.map(p => p.rate), width: 0.55,
+    marker: {color: phases.map(p => css(p.running ? "orange" : "aqua"))},
+    hovertemplate: phases.map(p => `${Math.round(p.rate)} kg/h, £${Math.round(p.pounds)} an hour<br>${+p.date.slice(8)} Nov, ${p.start} to ${p.stop}<extra></extra>`),
+  }], layout({
+    xaxis: {range: [0, top * (narrow ? 1.25 : 1.4)], title: {text: "Steam, kg an hour"}}, yaxis: {tickfont: {color: css("ink"), size: narrow ? 11 : 13}, showgrid: false},
+    annotations: phases.map((p, i) => ({x: p.rate, y: names[i], text: label(p), showarrow: false, xanchor: "left", xshift: 6, font: {color: css("ink")}})),
+  }), config);
+}
+
+function drawSteam() {
+  const d = D.steam.days.find(x => x.date === $("steam-pick").value);
+  const engines = [...new Set(d.runs.map(r => r[0]))].reverse(), idleRow = "None running";
+  const bars = (periods, y, colour) => ({
+    type: "bar", orientation: "h", y, base: periods.map(p => p[0]), x: periods.map(p => p[1] - p[0]), width: 0.55, yaxis: "y2",
+    marker: {color: css(colour)}, hovertemplate: periods.map((p, i) => `${y[i]}: ${clock(p[0])} to ${clock(p[1])}<extra></extra>`),
+  });
+  const from = Math.floor(d.flow[0][0] / 60) * 60, to = Math.ceil(d.flow.at(-1)[0] / 60) * 60;
+  const step = innerWidth < 560 ? 120 : 60, ticks = [];
+  for (let t = from; t <= to; t += step) ticks.push(t);
+  const axis = {gridcolor: css("line"), zeroline: false, linecolor: css("line"), fixedrange: true, automargin: true};
+  $("steam-note").textContent = `${Math.round(d.total).toLocaleString("en-GB")} kg of steam from ${Math.round(d.gas)} m³ of gas. `
+    + `${Math.round(d.before_share)}% of the steam was used before the first engine ran, and ${Math.round(d.idle_share)}% in all with no engine running.`;
+  Plotly.react("steam", [
+    {x: d.flow.map(f => f[0]), y: d.flow.map(f => f[1]), mode: "lines", line: {color: css("blue"), width: 2},
+      hovertemplate: d.flow.map(f => `${clock(f[0])}: ${f[1]} kg/h<extra></extra>`)},
+    {x: d.events.map(e => e[0]), y: d.events.map(e => e[3]), mode: "markers", marker: {size: 11, color: css("ink"), line: {color: css("panel"), width: 2}},
+      text: d.events.map(e => `<b>${e[1]}</b> ${e[2]}<br>${e[3]} kg/h`), hovertemplate: "%{text}<extra></extra>"},
+    bars(d.idle, d.idle.map(() => idleRow), "aqua"),
+    bars(d.runs.map(r => r.slice(1)), d.runs.map(r => r[0]), "orange"),
+  ], layout({
+    barmode: "overlay", hovermode: "closest", hoverdistance: 24,
+    xaxis: {range: [from, to], tickvals: ticks, ticktext: ticks.map(clock), anchor: "y2"},
+    yaxis: {domain: [0.45, 1], rangemode: "tozero", title: {text: "Steam, kg an hour"}},
+    yaxis2: {...axis, domain: [0, 0.38], showgrid: false, tickfont: {color: css("ink")}, categoryorder: "array", categoryarray: [idleRow, ...engines]},
+  }), config);
+}
+
 const LEVERS = ["hours", "length", "temperature"];
 function whatIf() {
   const [hours, length, temperature] = LEVERS.map(k => +$(k).value);
@@ -301,7 +383,14 @@ start = row(...LEVERS.map(k => +$(k).value));
 for (const d of [...D.days].reverse()) $("pick").add(new Option(`${d.label}, ${d.type}`, d.date));
 $("pick").addEventListener("change", drawDay);
 document.querySelectorAll("[name=view]").forEach(e => e.addEventListener("change", drawScatter));
-const draw = () => { drawParts(); drawScatter(); drawDay(); };
+if (D.steam) {
+  for (const d of D.steam.days) $("steam-pick").add(new Option(d.title, d.date));
+  $("steam-pick").addEventListener("change", drawSteam);
+}
+const draw = () => {
+  drawParts(); drawScatter(); drawDay();
+  if (D.steam) { drawRates(); drawSteam(); }
+};
 whatIf();
 draw();
 $("scatter").on("plotly_click", e => {

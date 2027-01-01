@@ -1,15 +1,18 @@
 """How much gas the engines use, worked out from the public views for the page at /analysis/.
 
-Two separate estimates are made, and each is a check on the other:
+Separate estimates are made, and each is a check on the others:
 
 - Between days: gas metered each day against engine hours, the length of the running day and the weather.
 - Within days: gas each half hour against the engines running then and in the hour before. The meter is only
   read at the start and end, so the day's gas is shared out by burner time.
+- The steam meter on two days in November 2025. See steam.py.
 """
 
 import numpy as np
 import pandas as pd
 from django.db import connection, transaction
+
+from . import steam as steam_meter
 
 # Engine times were not recorded regularly before this.
 FIRST_DAY = "2024-11-23"
@@ -53,10 +56,10 @@ class NotEnoughData(Exception):
     pass
 
 
-def read(sql):
+def read(sql, values=(FIRST_DAY,)):
     with transaction.atomic(), connection.cursor() as c:
         c.execute("SET LOCAL jit = off")  # as for Grafana's login: compiling takes longer than running
-        c.execute(sql, [FIRST_DAY])
+        c.execute(sql, values)
         return pd.DataFrame(c.fetchall(), columns=[d.name for d in c.description])
 
 
@@ -186,6 +189,7 @@ def build(temperatures):
         "per_degree_colder": float(-effects[3]), "pence": 100 * price,
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
+        "steam": steam_meter.build(read, price),
         "model": {
             "effects": effects.tolist(), "covariance": model["covariance"].tolist(), "days": model["days"],
             "explained": 100 * model["explained"], "typical_error": float(model["typical_error"]),
