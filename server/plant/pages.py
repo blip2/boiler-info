@@ -106,13 +106,13 @@ def digest(warnings):
 
 @staff
 def home(request):
-    all_scans = list(Scan.objects.prefetch_related("sheets"))
+    unread = [s for s in Scan.objects.prefetch_related("sheets") if s.unread_pages()]
     drafts = list(Sheet.objects.filter(status=Sheet.Status.DRAFT).select_related("scan"))
     for sheet in drafts:
         reader = read_sheet(sheet.contents)
         sheet.to_check = len(reader.errors) + len(reader.warnings)
     return render(request, "plant/home.html", {
-        "drafts": drafts, "scans": all_scans, "missing": days_without_sheets(),
+        "drafts": drafts, "scans": unread, "missing": days_without_sheets(),
         "approved": Sheet.objects.filter(status=Sheet.Status.APPROVED).select_related("approved_by")[:15],
     })
 
