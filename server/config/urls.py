@@ -4,7 +4,7 @@ from django.urls import include, path
 from oauth2_provider import views as oauth
 
 from plant import pages
-from plant.mcp import mcp
+from plant.mcp import mcp, mcp_upload
 from plant.views import ingest
 
 # Only what Claude needs to sign in. The .well-known addresses must be at the root of the site.
@@ -38,4 +38,5 @@ urlpatterns = [
     path("ops/admin/", admin.site.urls),
     path("ops/api/ingest/", ingest),
     path("ops/mcp", mcp),
+    path("ops/mcp/upload/<str:ticket>/", mcp_upload, name="mcp-upload"),
 ]

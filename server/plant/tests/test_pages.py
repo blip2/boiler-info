@@ -3,8 +3,10 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
+import time
 from datetime import timedelta
 from unittest import mock
 
@@ -209,7 +211,31 @@ class MCPTests(Base, TransactionTestCase):
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
         self.assertEqual(names, {
             "get_form", "list_scans", "get_scan_page", "get_previous_readings", "list_drafts", "submit_draft", "query_data",
+            "upload_scan",
         })
+
+    def test_uploading_a_scan(self):
+        def send(*files, url=None):
+            return self.client.post(url or path, {"files": [SimpleUploadedFile(n, d) for n, d in files]})
+
+        photo = io.BytesIO()
+        Image.new("RGB", (400, 560)).save(photo, "JPEG")
+        command = json.loads(self.call("upload_scan")[1])["command"]
+        path = re.search(r"http://testserver(/ops/mcp/upload/[^']+)", command)[1]
+        reply = send(("Day 131.jpg", photo.getvalue()), ("October.pdf", pdf()), ("notes.txt", b"hello")).json()
+        self.assertEqual([(s["name"], s["pages"]) for s in reply["added"]], [("Day 131", 1), ("October", 2)])
+        self.assertIn("notes.txt", reply["errors"][0])
+        self.assertEqual(set(Scan.objects.values_list("uploaded_by", flat=True)), {self.user.pk})
+        self.assertFalse(self.call("get_scan_page", scan_id=reply["added"][0]["scan_id"], page=1)[0])
+
+        self.assertEqual(send().status_code, 400)
+        self.assertEqual(self.client.get(path).status_code, 405)
+        self.assertEqual(send(("a.pdf", pdf()), url=path[:-2] + "/").status_code, 403)
+        with mock.patch("django.core.signing.time.time", return_value=time.time() + 16 * 60):
+            self.assertEqual(send(("a.pdf", pdf())).status_code, 403)
+        self.user.user_permissions.clear()
+        self.assertEqual(send(("a.pdf", pdf())).status_code, 403)
+        self.assertEqual(Scan.objects.count(), 2)
 
     def test_reading_a_scan_into_a_draft(self):
         self.client.force_login(self.user)

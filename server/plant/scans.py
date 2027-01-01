@@ -1,12 +1,15 @@
 """Read uploaded scans, and turn their pages into images."""
 
 from io import BytesIO
+from pathlib import PurePath
 
 import pypdfium2
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .models import Scan
 
 IMAGES = {"JPEG", "PNG", "WEBP"}
 MAX_PAGES = 200
@@ -36,6 +39,13 @@ def count_pages(file):
     except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
         pass
     raise ValidationError("Upload a PDF, or a JPEG, PNG or WebP photo.")
+
+
+def add(file, user):
+    """Keep an uploaded file as a scan, if it is one."""
+    return Scan.objects.create(
+        name=PurePath(file.name).stem[:200], page_count=count_pages(file), file=file, uploaded_by=user
+    )
 
 
 def page_image(scan, page):

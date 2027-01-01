@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import PurePath
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -124,13 +123,9 @@ def upload(request):
     added = None
     for file in request.FILES.getlist("files"):
         try:
-            count = scans.count_pages(file)
+            added = scans.add(file, request.user)
         except ValidationError as e:
             messages.error(request, f"{file.name}: {' '.join(e.messages)}")
-            continue
-        added = Scan.objects.create(
-            name=PurePath(file.name).stem[:200], file=file, page_count=count, uploaded_by=request.user
-        )
     if not added:
         if not request.FILES:
             messages.error(request, "Choose a file to upload.")
