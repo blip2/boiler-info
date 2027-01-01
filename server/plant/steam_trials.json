@@ -42,7 +42,7 @@
       {"key": "jackets", "label": "Bull and 90 Inch warming gently", "running": 0, "start": "13:10", "stop": "14:40"},
       {"key": "inlets", "label": "Bull and 90 Inch warming, inlets open", "running": 0, "start": "15:36", "stop": "16:02"},
       {"key": "bull", "label": "Bull running", "running": 1, "start": "16:12", "stop": "16:27"},
-      {"key": "pipes", "label": "All engines shut off, pipes only", "running": 0, "start": "16:34", "stop": "16:42"},
+      {"key": "pipes", "label": "Engines stopped, least steam flow", "running": 0, "start": "16:34", "stop": "16:42"},
       {"key": "ninety", "label": "90 Inch running", "running": 1, "start": "17:10", "stop": "17:32"}
     ]
   }

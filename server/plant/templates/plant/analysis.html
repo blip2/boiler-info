@@ -58,10 +58,18 @@ h3 { font-size: 16px; margin: 16px 0 4px; }
 .plant .box span { color: var(--quiet); }
 .box.second { border-top-color: var(--orange); }
 .plant > .box::after { content: ""; position: absolute; left: 50%; bottom: -19px; height: 18px; border-left: 2px solid var(--quiet); }
-h4 { font-size: 15px; margin: 20px 0 4px; }
-h2.part { margin: 32px 0 -8px; }
-.panel > h3:first-child { font-size: 18px; margin-top: 0; }
 .facts td:nth-child(2) { font-weight: 650; white-space: nowrap; }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 20px 0; }
+.tiles .panel { margin: 0; }
+.tiles b { display: block; font-size: 30px; line-height: 1.25; font-weight: 650; }
+.tiles span { display: block; }
+.stack { display: flex; gap: 2px; height: 28px; margin: 8px 0; }
+.stack i:first-child { border-radius: 4px 0 0 4px; } .stack i:last-child { border-radius: 0 4px 4px 0; }
+.bars { display: grid; gap: 10px; margin: 12px 0; }
+.bars > div { display: grid; grid-template-columns: 260px 1fr; gap: 12px; align-items: center; font-size: 14px; }
+.bars > div > div { display: flex; gap: 2px; align-items: center; padding-right: 92px; }
+.bars i { height: 20px; flex-shrink: 0; } .bars b { margin-left: 8px; white-space: nowrap; }
+@media (max-width: 560px) { .bars > div { grid-template-columns: 1fr; gap: 2px; } .tiles { grid-template-columns: 1fr 1fr; } .tiles b { font-size: 24px; } .tiles .panel { padding: 12px; } }
 .facts td { white-space: normal; }
 .facts td:first-child { width: 50%; }
 .facts th { padding-top: 14px; }
@@ -76,25 +84,59 @@ ol, ul { padding-left: 24px; }
 <h1>Gas use and engine running</h1>
 <p class="quiet">{{ first|date:"j F Y" }} to {{ last|date:"j F Y" }}. Boiler house records, {{ model.days }} running days.</p>
 
+<div class="tiles">
+  <div class="panel"><span>Typical steam day</span><b>£{{ typical_day.cost|floatformat:0 }}</b><span class="quiet">of gas</span></div>
+  <div class="panel"><span>Last 12 months</span><b>£{{ year.total.pounds|floatformat:"0g" }}</b><span class="quiet">of gas, {{ year.running.share|floatformat:0 }}% on steam days and events</span></div>
+  <div class="panel"><span>One more engine for an hour</span><b>£{{ hour_pounds|floatformat:0 }}</b><span class="quiet">if it is already warm</span></div>
+  <div class="panel"><span>One more hour in steam</span><b>£{{ open_pounds|floatformat:0 }}{% if steam %} to £{{ steam.warm_pounds|floatformat:0 }}{% endif %}</b><span class="quiet">before running any engines</span></div>
+</div>
+
 <section class="panel" id="findings">
   <h2>Key findings</h2>
   <ul>
-    <li><strong>A typical steam day costs £{{ typical_day.cost|floatformat:0 }} in gas.</strong> About {{ engine_share|floatformat:0 }}% of that depends on how long the engines run. The rest is raising steam and holding the system hot.</li>
-    <li><strong>One more engine running for an hour adds about <span data-pounds="{{ per_engine_hour.value|unlocalize }}"></span>.</strong> Opening for an hour longer adds about <span data-pounds="{{ per_hour_open.value|unlocalize }}"></span>, before counting the engines.</li>
-    {% if steam %}<li><strong>Holding the system hot costs about £{{ steam.warm_pounds|floatformat:0 }} an hour</strong> with the hall engines and Boulton &amp; Watt warm but stopped.</li>{% endif %}
-    {% if burner %}<li><strong>The burner is too big for that load.</strong> Its lowest output is about three times what it takes to hold the system hot, so it stops and starts about {{ burner.starts|floatformat:0 }} times a day. The starts themselves cost £{{ burner.year_low|floatformat:0 }} to £{{ burner.year_high|floatformat:0 }} a year.</li>{% endif %}
+    <li><strong>Getting hot and staying hot takes most of the gas.</strong> Running the engines takes about {{ engine_share|floatformat:0 }}% of a typical steam day's gas (£{{ typical_day.engines_cost|floatformat:0 }} of £{{ typical_day.cost|floatformat:0 }}).</li>
+    <li><strong>Time in steam is worth more than engine time.</strong> Cutting an hour when everything is hot but stopped saves two to three times as much as running one engine for an hour less.</li>
+    {% if burner %}<li><strong>The burner doesn't turn down far enough to stay lit.</strong> Its lowest output is about {{ burner.low_fire.value|floatformat:0 }}% of the boiler's rating, and keeping the engines warm needs about {{ burner.loads.0.1|floatformat:0 }}%. It starts about {{ burner.starts|floatformat:0 }} times a day, which costs £{{ burner.year_low|floatformat:0 }} to £{{ burner.year_high|floatformat:0 }} a year.</li>{% endif %}
   </ul>
+  <h3>Gas in the last 12 months</h3>
+  <div class="stack" role="img" aria-label="Share of the last year's gas. The figures are in the key figures table.">
+    <i style="width:{{ year.running.share|floatformat:"1u" }}%;background:var(--blue)"></i><i style="width:{{ year.warm_ups.share|floatformat:"1u" }}%;background:var(--orange)"></i><i style="width:{{ year.between.share|floatformat:"1u" }}%;background:var(--aqua)"></i>
+  </div>
+  <div class="key">
+    <span><i style="background:var(--blue)"></i>Steam days and events £{{ year.running.pounds|floatformat:"0g" }}</span>
+    <span><i style="background:var(--orange)"></i>Warm-ups and tests £{{ year.warm_ups.pounds|floatformat:"0g" }}</span>
+    <span><i style="background:var(--aqua)"></i>Heating, café and anything not logged £{{ year.between.pounds|floatformat:"0g" }}</span>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Gas by type of day</h2>
+  <p class="quiet">Estimated, at {{ typical.temperature|floatformat:0 }}°C outside.</p>
+  <div class="key">
+    <span><i style="background:var(--blue)"></i>Fixed: raising steam and other use</span>
+    <span><i style="background:var(--aqua)"></i>Length of the running day</span>
+    <span><i style="background:var(--orange)"></i>Engines running</span>
+  </div>
+  <div id="parts" class="chart" role="img" aria-label="Estimated gas for three kinds of day. The figures are in the table below."></div>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">Engine-hours</th><th scope="col">Length (h)</th><th scope="col">Fixed (m³)</th><th scope="col">Length of day (m³)</th><th scope="col">Engines (m³)</th><th scope="col">Total (m³)</th><th scope="col">Cost</th></tr>
+    {% for e in examples %}<tr><td>{{ e.label }}</td><td>{{ e.hours|floatformat:1 }}</td><td>{{ e.length|floatformat:1 }}</td><td>{{ e.base|floatformat:0 }}</td><td>{{ e.open|floatformat:0 }}</td><td>{{ e.engines|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }}</td><td>£{{ e.cost|floatformat:0 }}</td></tr>
+    {% endfor %}</table></div></details>
 </section>
 
 {% if steam %}
 <section class="panel" id="recommendations">
   <h2>Recommendations</h2>
+  <div class="bars">
+    {% for r in savings %}<div><span>{{ r.name }}</span><div><i style="width:{{ r.width|floatformat:"1u" }}%;background:var(--blue)"></i><b>{{ r.label }}</b></div></div>
+    {% endfor %}
+  </div>
+  <p class="quiet">Estimated saving a year, at {{ steam_days_a_year }} steam days.</p>
   <ol>
-    <li><strong>Cover and insulate the feed tank: about £{{ tank_year|floatformat:0 }} a year.</strong> The tank is open, bare and held at 60 to 70°C. It loses about {{ steam.losses.kw|floatformat:0 }} kW, or £{{ steam.losses.day|floatformat:2 }} a steam day.
-    The open top loses more than the sides (£{{ steam.losses.top_day|floatformat:2 }} against £{{ steam.losses.side_day|floatformat:2 }}), so cover it first. The cover must leave the vent and overflow clear.</li>
-    <li><strong>Shorten warming where the engines allow: about £{{ half_hour_year|floatformat:0 }} a year for each half hour.</strong> Shutting steam off engines that have finished for the day saves in the same way. The engine crews should set the limits.</li>
-    <li><strong>Survey the pipe lagging and steam traps.</strong> Pipe losses were the largest system loss on both metered days, but the figure is uncertain. Some of the traps discharge to the drain. List which ones, and whether that water is clean enough to return to the feed tank.</li>
-    {% if burner %}<li><strong>Get the burner's turndown and low-fire efficiency measured at its next service.</strong> Fewer starts alone would save no more than about £{{ burner.year_high|floatformat:0 }} a year, which is unlikely to pay for a new burner. Better efficiency while lit could be worth more: about £{{ efficiency_point|floatformat:0 }} a year for each point gained. There is no measurement of it yet.</li>{% endif %}
+    <li><strong>Cover and insulate the feed tank.</strong> It is open, bare and held at 60 to 70°C, and loses about {{ steam.losses.kw|floatformat:0 }} kW, or £{{ steam.losses.day|floatformat:2 }} a steam day. More than half goes from the open top, so cover that first. Leave the vent and overflow clear.</li>
+    <li><strong>Shorten warming where the engines allow.</strong> Shutting steam off engines that have finished for the day saves in the same way. The engine crews should set the limits.</li>
+    <li><strong>Find out where the standing steam goes.</strong> Keeping everything hot takes about £{{ steam.warm_pounds|floatformat:0 }} an hour. That covers the pipes, the jacket heaters and the engines themselves, and these records can't separate them. With a steam meter fitted, shutting each off in turn would show which is worth insulating or turning off.</li>
+    {% if burner %}<li><strong>Check the burner's low-fire setting.</strong> If it can be set lower than {{ burner.low_fire.value|floatformat:0 }}%, it would start less often. At about 10% it would stay lit nearly all day. Have the flue losses measured at the same visit: each point of efficiency gained is worth about £{{ efficiency_point|floatformat:0 }} a year.</li>{% endif %}
   </ol>
 </section>
 {% endif %}
@@ -112,23 +154,20 @@ ol, ul { padding-left: 24px; }
     {% for e in examples %}{% if e.label != typical_day.label %}<tr><td>{{ e.label }}</td><td>£{{ e.cost|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }} m³</td></tr>{% endif %}{% endfor %}
     <tr><td>Carbon from a typical steam day</td><td>{{ carbon|floatformat:"0g" }} kg</td><td>CO₂e</td></tr>
     <tr><th scope="colgroup" colspan="3">What changes the cost</th></tr>
-    <tr><td>Each 1°C colder outside</td><td>£{{ pounds_per_degree|floatformat:2 }}</td><td>{{ per_degree_colder|floatformat:1 }} m³ a day</td></tr>
-    <tr><td>A day at 0°C instead of 20°C</td><td>£{{ cold_day|floatformat:0 }}</td><td>includes some heating</td></tr>
-    <tr><td>One more engine for an hour</td><td data-pounds="{{ per_engine_hour.value|unlocalize }}"></td><td>{{ per_engine_hour.value|floatformat:0 }} m³</td></tr>
-    <tr><td>Open an hour longer</td><td data-pounds="{{ per_hour_open.value|unlocalize }}"></td><td>{{ per_hour_open.value|floatformat:0 }} m³</td></tr>
-    {% if steam %}<tr><td>An hour with engines warm but stopped</td><td>£{{ steam.warm_pounds|floatformat:0 }}</td><td>{{ steam.warm_gas|floatformat:0 }} m³</td></tr>
-    <tr><td>An hour with all four hall engines running</td><td>£{{ steam.phases.four.pounds|floatformat:0 }}</td><td>measured once</td></tr>
-    <tr><td>An hour of Bull</td><td>£{{ steam.phases.bull.pounds|floatformat:0 }}</td><td>measured for 15 minutes</td></tr>
-    <tr><td>An hour of the 90 Inch</td><td>£{{ steam.phases.ninety.pounds|floatformat:0 }}</td><td>measured for 22 minutes</td></tr>{% endif %}
+    <tr><td>Each 1°C colder outside, per steam day</td><td>£{{ pounds_per_degree|floatformat:2 }}</td><td>{{ per_degree_colder|floatformat:1 }} m³</td></tr>
+    <tr><td>A steam day at 0°C instead of 20°C</td><td>£{{ cold_day|floatformat:0 }}</td><td>includes some heating</td></tr>
+    <tr><td>One more engine for an hour, already warm</td><td>£{{ hour_pounds|floatformat:0 }}</td><td>{{ per_engine_hour.value|floatformat:0 }} m³</td></tr>
+    <tr><td>One more hour in steam, before running any engines</td><td>£{{ open_pounds|floatformat:0 }}{% if steam %} to £{{ steam.warm_pounds|floatformat:0 }}{% endif %}</td><td>{{ per_hour_open.value|floatformat:0 }} m³ from daily records{% if steam %}, {{ steam.warm_gas|floatformat:0 }} m³ from the steam meter{% endif %}</td></tr>
+    {% if steam %}{% for c in steam.cornish %}{% if forloop.counter|divisibleby:2 %}{% else %}{% if not forloop.last %}<tr><td>{{ c.name }}</td><td>£{{ c.total|floatformat:0 }}</td><td>warming and a 30-minute run</td></tr>{% endif %}{% endif %}{% endfor %}{% endif %}
     <tr><th scope="colgroup" colspan="3">Gas price</th></tr>
     <tr><td>Unit rate on the bill, before VAT</td><td>{{ tariff.unit_rate|floatformat:3 }}p</td><td>per kWh</td></tr>
     <tr><td>With {{ tariff.vat_percent|floatformat:0 }}% VAT, used for every cost here</td><td>{{ tariff_pence|floatformat:2 }}p</td><td>per kWh, or {{ pence|floatformat:1 }}p per m³</td></tr>
   </table>
-  <p class="quiet">The engine rows with a cost for an hour include the pipes and everything else that was hot at the time. Costs leave out the standing charge.</p>
+  <p class="quiet">Costs leave out the standing charge.</p>
 </section>
 
-<h2 class="part">Method</h2>
 <section class="panel" id="method">
+  <h2>Data used</h2>
   <p>Three sources were used:</p>
   <ul>
     <li><strong>Daily records.</strong> Gas meter readings and engine times from the log sheets, with the day's average outside temperature. A linear fit (multiple regression) splits each day's gas into a fixed amount, an amount for each engine-hour, an amount for each hour of the running day, and an amount for each degree.
@@ -139,24 +178,8 @@ ol, ul { padding-left: 24px; }
   <p>An <strong>engine-hour</strong> is one engine running for one hour, so three engines for two hours is six. The <strong>running day</strong> is from the first engine starting to the last one stopping.</p>
 </section>
 
-<h2 class="part">Results</h2>
 <section class="panel">
-  <h3>Gas by type of day</h3>
-  <p class="quiet">Estimated, at {{ typical.temperature|floatformat:0 }}°C outside.</p>
-  <div class="key">
-    <span><i style="background:var(--blue)"></i>Fixed: raising steam and other use</span>
-    <span><i style="background:var(--aqua)"></i>Length of the running day</span>
-    <span><i style="background:var(--orange)"></i>Engines running</span>
-  </div>
-  <div id="parts" class="chart" role="img" aria-label="Estimated gas for three kinds of day. The figures are in the table below."></div>
-  <details><summary>Show as a table</summary><div class="scroll"><table>
-    <tr><th scope="col">Day</th><th scope="col">Engine-hours</th><th scope="col">Length (h)</th><th scope="col">Fixed (m³)</th><th scope="col">Length of day (m³)</th><th scope="col">Engines (m³)</th><th scope="col">Total (m³)</th><th scope="col">Cost</th></tr>
-    {% for e in examples %}<tr><td>{{ e.label }}</td><td>{{ e.hours|floatformat:1 }}</td><td>{{ e.length|floatformat:1 }}</td><td>{{ e.base|floatformat:0 }}</td><td>{{ e.open|floatformat:0 }}</td><td>{{ e.engines|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }}</td><td>£{{ e.cost|floatformat:0 }}</td></tr>
-    {% endfor %}</table></div></details>
-</section>
-
-<section class="panel">
-  <h3>All running days</h3>
+  <h2>All running days</h2>
   <fieldset><legend>Show gas</legend>
     <label><input type="radio" name="view" value="metered" checked> as metered</label>
     <label><input type="radio" name="view" value="adjusted"> adjusted to a {{ typical.length|floatformat }}-hour day at {{ typical.temperature|floatformat:0 }}°C</label>
@@ -177,118 +200,14 @@ ol, ul { padding-left: 24px; }
 </section>
 
 <section class="panel">
-  <h3>Single day</h3>
+  <h2>Single day</h2>
   <p><label>Day <select id="pick"></select></label></p>
   <p class="quiet" id="day-note"></p>
   <div id="day" class="chart" role="img" aria-label="When each engine ran, and when the burner was lit, on the chosen day."></div>
 </section>
 
-{% if steam %}
 <section class="panel">
-  <h3>Steam flow by operation</h3>
-  <div class="key">
-    <span><i style="background:var(--aqua)"></i>No engine running</span>
-    <span><i style="background:var(--orange)"></i>Engines running</span>
-  </div>
-  <div id="rates" class="chart" role="img" aria-label="Average steam flow in each part of the two days. The figures are in the table below."></div>
-  <p class="quiet">Every bar includes the pipes and any feed tank heating. Costs are for the gas to make the steam.</p>
-  <details><summary>Show as a table</summary><div class="scroll"><table>
-    <tr><th scope="col">What was happening</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th><th scope="col">Gas cost an hour</th></tr>
-    {% for p in steam.phases.values %}<tr><td>{{ p.label }}</td><td>{{ p.date|slice:"8:" }} Nov, {{ p.start }} to {{ p.stop }}</td><td>{{ p.rate|floatformat:0 }}</td><td>£{{ p.pounds|floatformat:0 }}</td></tr>
-    {% endfor %}</table></div></details>
-</section>
-
-<section class="panel">
-  <h3>Steam flow through the day</h3>
-  <p><label>Day <select id="steam-pick"></select></label></p>
-  <p class="quiet" id="steam-note"></p>
-  <div id="steam" class="chart" role="img" aria-label="Steam flow through the chosen day, above the times each engine ran."></div>
-  <p class="quiet">Dots mark what was done to the engines and valves. Hover over or tap one to read it.</p>
-  <details><summary>Show what happened as a table</summary><div class="scroll"><table>
-    <tr><th scope="col">What happened</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th></tr>
-    {% for d in steam.days %}{% for e in d.events %}<tr><td>{{ e.2 }}</td><td>{{ d.date|slice:"8:" }} Nov, {{ e.1 }}</td><td>{{ e.3 }}</td></tr>
-    {% endfor %}{% endfor %}</table></div></details>
-</section>
-{% endif %}
-
-{% if burner %}
-<section class="panel" id="starts">
-  <h3>Burner starts</h3>
-  <p>The burner starts about {{ burner.starts|floatformat:0 }} times on a running day. Days with more starts use slightly more gas (correlation {{ burner.correlation|floatformat:2 }}, where 1 is perfect).</p>
-  <div id="burner-starts" class="chart" role="img" aria-label="Gas used against burner starts for {{ burner.days }} running days. The figures are in the table below."></div>
-  <details><summary>Show as a table</summary><div class="scroll"><table>
-    <tr><th scope="col">Day</th><th scope="col">Starts</th><th scope="col">Gas (m³)</th></tr>
-    {% for p in burner.points reversed %}<tr><td>{{ p.0 }}</td><td>{{ p.1 }}</td><td>{{ p.2 }}</td></tr>
-    {% endfor %}</table></div></details>
-</section>
-{% endif %}
-
-<h2 class="part">Analysis</h2>
-{% if steam %}
-<section class="panel">
-  <h3>Energy balance</h3>
-  <p><label>Day <select id="sankey-pick"></select></label></p>
-  <p id="sankey-note"></p>
-  <div class="key">
-    <span><i style="background:var(--violet)"></i>Initial warming</span>
-    <span><i style="background:var(--aqua)"></i>System losses</span>
-    <span><i style="background:var(--orange)"></i>Engines running</span>
-    <span><i style="background:var(--quiet)"></i>Boiler losses</span>
-  </div>
-  <div id="sankey" role="img" aria-label="Flow of energy from gas, through the boiler, to warming, system losses and each engine. The figures are in the table below."></div>
-  <p class="quiet"><strong>Initial warming</strong> is steam above the steady rate while no engine is running. <strong>System losses</strong> are the steady rate: pipes, engine jackets and the other steam that keeps engines warm, and the feed tank.
-  <strong>Boiler losses</strong> are heat up the flue and from the boiler's casing, blowdown, and any gas for the heating and café. Percentages are of the day's gas. The loop is heat that goes round again, so it is not counted.</p>
-  <details><summary>Show as a table</summary><div class="scroll"><table>
-    <tr><th scope="col">Day</th><th scope="col">Where it went</th><th scope="col">Energy (kWh)</th><th scope="col">Share of gas</th><th scope="col">Cost</th></tr>
-    {% for d in steam.days %}{% for u in d.energy.rows %}<tr><td>{{ d.date|slice:"8:" }} Nov</td><td>{{ u.name }}</td><td>{{ u.kwh|floatformat:"0g" }}</td><td>{{ u.share|floatformat:0 }}%</td><td>£{{ u.pounds|floatformat:0 }}</td></tr>
-    {% endfor %}<tr><td>{{ d.date|slice:"8:" }} Nov</td><td>Boiler losses</td><td>{{ d.energy.lost|floatformat:"0g" }}</td><td>{{ d.energy.groups.boiler.share|floatformat:0 }}%</td><td>£{{ d.energy.groups.boiler.pounds|floatformat:0 }}</td></tr>
-    <tr><td>{{ d.date|slice:"8:" }} Nov</td><td>Feed tank loop</td><td>{{ d.energy.preheat|floatformat:"0g" }}</td><td>not counted</td><td></td></tr>
-    {% endfor %}</table></div></details>
-
-  <h4>Steam for each part</h4>
-  <p>The difference between one operation and another gives a figure for each part of the system.</p>
-  <div class="plant">
-    <div class="box"><b>Boiler</b><span>{{ steam.efficiency|floatformat:0 }}% of the gas energy reached the steam</span></div>
-    <div class="box"><b>Main 40 psi pipe, all engines shut off</b><span>{{ steam.parts.pipes|floatformat:0 }} kg/h, with any feed tank heating</span></div>
-    <div class="row">
-      <div class="box"><b>Hall engines</b><span>{{ steam.parts.standing|floatformat:0 }} kg/h kept warm, with Boulton &amp; Watt and the pipes</span><span>+{{ steam.parts.hall_engine|floatformat:0 }} kg/h for each one running</span></div>
-      <div class="box"><b>Boulton &amp; Watt</b><span>+{{ steam.parts.bw|floatformat:0 }} kg/h running</span></div>
-      <div class="box"><b>Bull</b><span>+{{ steam.parts.bull_warm|floatformat:"0g" }} kg/h warming gently</span><span>+{{ steam.parts.bull|floatformat:"0g" }} kg/h running</span></div>
-      <div class="box second"><b>90 Inch, on its own pipe</b><span>+{{ steam.parts.ninety_jacket|floatformat:0 }} kg/h with its jacket on</span><span>+{{ steam.parts.ninety|floatformat:"0g" }} kg/h running</span></div>
-    </div>
-  </div>
-  <h4>Checks</h4>
-  <ul>
-    <li><strong>Water:</strong> on the 28th the boiler took in 3,959 kg before blowdown, and the meter showed {{ steam.days.0.total|floatformat:"0g" }} kg of steam.</li>
-    <li><strong>Strokes:</strong> the flow pulses at 5.3 a minute for Boulton &amp; Watt, 4.9 for Bull and 4.3 for the 90 Inch, so the meter was following the engines.</li>
-    <li><strong>Hall engines:</strong> going from three running to four added {{ steam.fourth|floatformat:0 }} kg/h, against an average of {{ steam.parts.hall_engine|floatformat:0 }} for each engine.</li>
-    <li><strong>Daily records:</strong> a hall engine that is already warm took steam worth {{ steam.extra_gas|floatformat:0 }} m³ of gas an hour, close to the {{ per_engine_hour.value|floatformat:0 }} m³ estimated from the daily records.</li>
-  </ul>
-</section>
-{% endif %}
-
-{% if burner %}
-<section class="panel" id="turndown">
-  <h3>Burner size and starts</h3>
-  <p>On low fire the burner makes about {{ burner.low_fire.value|floatformat:"0g" }} kg of steam an hour. Holding the system hot takes {{ steam.parts.standing|floatformat:0 }}, so the burner can only be lit about {{ burner.warm_share|floatformat:0 }}% of the time and has to stop and start.</p>
-  <div id="loads" class="chart" role="img" aria-label="Steam needed in four operations, against the burner's lowest output of about {{ burner.low_fire.value }} kg an hour."></div>
-  <p class="quiet">The shaded band is the likely range for the burner's lowest output, {{ burner.low_fire.low|floatformat:"0g" }} to {{ burner.low_fire.high|floatformat:"0g" }} kg/h. Left of it, the burner has to cycle.</p>
-  <h4>Cost of the starts</h4>
-  <p>Each start sequence lasts about {{ burner.sequence }} seconds before the flame lights. Air drawn through the hot tubes in that time carries heat up the flue.</p>
-  <ul>
-    <li><strong>Calculated cost: {{ burner.pence_low|floatformat:0 }}p to {{ burner.pence_high|floatformat:0 }}p a start</strong>, or £{{ burner.day_low|floatformat:0 }} to £{{ burner.day_high|floatformat:0 }} a day. The low figure is full air flow for the {{ burner.purge }}-second timed purge only, and the high figure is for the whole sequence.
-    It is about {{ burner.colder|floatformat:0 }}% more at 0°C than at 20°C.</li>
-    <li><strong>Boiler pressure:</strong> over about 570 stops, pressure fell no faster during the start sequence than just before it. That points to the lower end.</li>
-    <li><strong>Daily gas:</strong> allowing for engines, length of day and weather, each extra start went with {{ burner.effect|floatformat:0 }} m³ more gas, with a likely range of {{ burner.effect_low|floatformat:0 }} to +{{ burner.effect_high|floatformat:0 }}. The daily records can't show an effect this small.</li>
-  </ul>
-  <h4>Better turndown</h4>
-  <p>The boiler is rated at about 3,900 kg/h, so low fire is about a third of full output (3 to 1). To stay lit with all four hall engines running would need about 4 to 1. To stay lit while only holding the system hot would need about 9 to 1.</p>
-  <p>Removing every start would save £{{ burner.year_low|floatformat:0 }} to £{{ burner.year_high|floatformat:0 }} a year. A better burner could also cut the heat lost up the flue while it is lit, and would wear less. Each point of boiler efficiency gained is worth about £{{ efficiency_point|floatformat:0 }} a year, but these records can't say how many points are available. A combustion test at low and high fire would.</p>
-</section>
-{% endif %}
-
-<section class="panel">
-  <h3>What-if calculator</h3>
+  <h2>What-if calculator</h2>
   <p class="quiet">Starts at a typical steam day. The sliders stop at the least and most on record.</p>
   <div class="controls">
     <label>Engine-hours <output id="hours-out"></output><input type="range" id="hours" step="0.5"></label>
@@ -303,18 +222,137 @@ ol, ul { padding-left: 24px; }
   </div>
 </section>
 
-<h2 class="part">Conclusions</h2>
+{% if steam %}
 <section class="panel">
-  <ul>
-    <li>Most of the gas on a steam day goes on getting the system hot and keeping it hot. Running the engines for less time saves comparatively little.</li>
-    {% if steam %}<li>The largest savings are likely to come from hours spent hot without an engine running, and from heat lost by the pipes and engines while they wait.</li>{% endif %}
-    {% if burner %}<li>The burner does cycle because the load is below its lowest output, but the starts are a small part of the cost. Flue losses need measuring before any work on the burner can be justified.</li>{% endif %}
-  </ul>
+  <h2>Steam flow by operation</h2>
+  <div class="key">
+    <span><i style="background:var(--aqua)"></i>No engine running</span>
+    <span><i style="background:var(--orange)"></i>Engines running</span>
+  </div>
+  <div id="rates" class="chart" role="img" aria-label="Average steam flow in each part of the two days. The figures are in the table below."></div>
+  <p class="quiet">Every bar includes the pipes, any jackets that were on, and any feed tank heating. Costs are for the gas to make the steam.</p>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">What was happening</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th><th scope="col">Gas cost an hour</th></tr>
+    {% for p in steam.phases.values %}<tr><td>{{ p.label }}</td><td>{{ p.date|slice:"8:" }} Nov, {{ p.start }} to {{ p.stop }}</td><td>{{ p.rate|floatformat:0 }}</td><td>£{{ p.pounds|floatformat:0 }}</td></tr>
+    {% endfor %}</table></div></details>
 </section>
 
-<h2 class="part">Notes</h2>
+<section class="panel" id="cornish">
+  <h2>Cost of running Bull and the 90 Inch</h2>
+  <div class="key">
+    <span><i style="background:var(--violet)"></i>Warming the engine</span>
+    <span><i style="background:var(--orange)"></i>Running for 30 minutes</span>
+    <span><i style="background:var(--aqua)"></i>Keeping the pipes hot</span>
+  </div>
+  <div class="bars">
+    {% for c in steam.cornish %}<div><span>{{ c.name }}</span><div><i style="width:{{ c.widths.warming|floatformat:"1u" }}%;background:var(--violet)"></i><i style="width:{{ c.widths.running|floatformat:"1u" }}%;background:var(--orange)"></i><i style="width:{{ c.widths.pipes|floatformat:"1u" }}%;background:var(--aqua)"></i><b>£{{ c.total|floatformat:0 }}</b></div></div>
+    {% endfor %}
+  </div>
+  <p class="quiet">Warmed as on 29 November 2025, which was about 4 to 5 hours for each engine. A shorter warm-up would cost less. On a steam day the pipes are already hot for the hall engines, so only the extra is counted.</p>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Run</th><th scope="col">Warming</th><th scope="col">Running</th><th scope="col">Pipes</th><th scope="col">Total</th></tr>
+    {% for c in steam.cornish %}<tr><td>{{ c.name }}</td><td>£{{ c.warming|floatformat:0 }}</td><td>£{{ c.running|floatformat:0 }}</td><td>£{{ c.pipes|floatformat:0 }}</td><td>£{{ c.total|floatformat:0 }}</td></tr>
+    {% endfor %}</table></div></details>
+</section>
+
 <section class="panel">
-  <h3>Caveats on data accuracy</h3>
+  <h2>Steam flow through the day</h2>
+  <p><label>Day <select id="steam-pick"></select></label></p>
+  <p class="quiet" id="steam-note"></p>
+  <div id="steam" class="chart" role="img" aria-label="Steam flow through the chosen day, above the times each engine ran."></div>
+  <p class="quiet">Dots mark what was done to the engines and valves. Hover over or tap one to read it.</p>
+  <details><summary>Show what happened as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">What happened</th><th scope="col">When</th><th scope="col">Steam (kg/h)</th></tr>
+    {% for d in steam.days %}{% for e in d.events %}<tr><td>{{ e.2 }}</td><td>{{ d.date|slice:"8:" }} Nov, {{ e.1 }}</td><td>{{ e.3 }}</td></tr>
+    {% endfor %}{% endfor %}</table></div></details>
+</section>
+{% endif %}
+
+{% if burner %}
+<section class="panel" id="starts">
+  <h2>Burner starts</h2>
+  <p>The burner starts about {{ burner.starts|floatformat:0 }} times on a running day. Days with more starts use slightly more gas (correlation {{ burner.correlation|floatformat:2 }}, where 1 is perfect).</p>
+  <div id="burner-starts" class="chart" role="img" aria-label="Gas used against burner starts for {{ burner.days }} running days. The figures are in the table below."></div>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">Starts</th><th scope="col">Gas (m³)</th></tr>
+    {% for p in burner.points reversed %}<tr><td>{{ p.0 }}</td><td>{{ p.1 }}</td><td>{{ p.2 }}</td></tr>
+    {% endfor %}</table></div></details>
+</section>
+{% endif %}
+
+{% if steam %}
+<section class="panel">
+  <h2>Energy balance</h2>
+  <p><label>Day <select id="sankey-pick"></select></label></p>
+  <p id="sankey-note"></p>
+  <div class="key">
+    <span><i style="background:var(--violet)"></i>Initial warming</span>
+    <span><i style="background:var(--aqua)"></i>System losses</span>
+    <span><i style="background:var(--orange)"></i>Engines running</span>
+    <span><i style="background:var(--quiet)"></i>Boiler losses</span>
+  </div>
+  <div id="sankey" role="img" aria-label="Flow of energy from gas, through the boiler, to warming, system losses and each engine. The figures are in the table below."></div>
+  <p class="quiet"><strong>Initial warming</strong> is steam above the steady rate while no engine is running. <strong>System losses</strong> are the steady rate that keeps the pipes, jacket heaters and engines hot, and what the feed tank loses. Further tests could split these up.
+  <strong>Boiler losses</strong> are heat up the flue and from the boiler's casing, blowdown, and any gas for the heating and café. Percentages are of the day's gas. The loop is heat that goes round again, so it is not counted.</p>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">Where it went</th><th scope="col">Energy (kWh)</th><th scope="col">Share of gas</th><th scope="col">Cost</th></tr>
+    {% for d in steam.days %}{% for u in d.energy.rows %}<tr><td>{{ d.date|slice:"8:" }} Nov</td><td>{{ u.name }}</td><td>{{ u.kwh|floatformat:"0g" }}</td><td>{{ u.share|floatformat:0 }}%</td><td>£{{ u.pounds|floatformat:0 }}</td></tr>
+    {% endfor %}<tr><td>{{ d.date|slice:"8:" }} Nov</td><td>Boiler losses</td><td>{{ d.energy.lost|floatformat:"0g" }}</td><td>{{ d.energy.groups.boiler.share|floatformat:0 }}%</td><td>£{{ d.energy.groups.boiler.pounds|floatformat:0 }}</td></tr>
+    <tr><td>{{ d.date|slice:"8:" }} Nov</td><td>Feed tank loop</td><td>{{ d.energy.preheat|floatformat:"0g" }}</td><td>not counted</td><td></td></tr>
+    {% endfor %}</table></div></details>
+
+  <h3>Steam for each part</h3>
+  <p>The difference between one operation and another gives a figure for each part of the system.</p>
+  <div class="plant">
+    <div class="box"><b>Boiler</b><span>{{ steam.efficiency|floatformat:0 }}% of the gas energy reached the steam</span></div>
+    <div class="box"><b>Main 40 psi pipe, engines stopped</b><span>{{ steam.parts.pipes|floatformat:0 }} kg/h, with any jackets still on and feed tank heating</span></div>
+    <div class="row">
+      <div class="box"><b>Hall engines</b><span>{{ steam.parts.standing|floatformat:0 }} kg/h kept warm, with Boulton &amp; Watt and the pipes</span><span>+{{ steam.parts.hall_engine|floatformat:0 }} kg/h for each one running</span></div>
+      <div class="box"><b>Boulton &amp; Watt</b><span>+{{ steam.parts.bw|floatformat:0 }} kg/h running</span></div>
+      <div class="box"><b>Bull</b><span>+{{ steam.parts.bull_warm|floatformat:"0g" }} kg/h warming gently</span><span>+{{ steam.parts.bull|floatformat:"0g" }} kg/h running</span></div>
+      <div class="box second"><b>90 Inch, on its own pipe</b><span>+{{ steam.parts.ninety_jacket|floatformat:0 }} kg/h with its jacket on</span><span>+{{ steam.parts.ninety|floatformat:"0g" }} kg/h running</span></div>
+    </div>
+  </div>
+  <h3>Checks</h3>
+  <ul>
+    <li><strong>Water:</strong> on the 28th the boiler took in 3,959 kg before blowdown, and the meter showed {{ steam.days.0.total|floatformat:"0g" }} kg of steam.</li>
+    <li><strong>Strokes:</strong> the flow pulses at 5.3 a minute for Boulton &amp; Watt, 4.9 for Bull and 4.3 for the 90 Inch, so the meter was following the engines.</li>
+    <li><strong>Hall engines:</strong> going from three running to four added {{ steam.fourth|floatformat:0 }} kg/h, against an average of {{ steam.parts.hall_engine|floatformat:0 }} for each engine.</li>
+    <li><strong>Daily records:</strong> a hall engine that is already warm took steam worth {{ steam.extra_gas|floatformat:0 }} m³ of gas an hour, close to the {{ per_engine_hour.value|floatformat:0 }} m³ estimated from the daily records.</li>
+  </ul>
+</section>
+{% endif %}
+
+{% if burner %}
+<section class="panel" id="turndown">
+  <h2>Burner size and starts</h2>
+  <p>All figures are a share of the boiler's rated output. At its lowest the burner makes about {{ burner.low_fire.value|floatformat:0 }}%. Keeping the engines warm takes {{ burner.loads.0.1|floatformat:0 }}%, so the burner is lit only about {{ burner.warm_share|floatformat:0 }}% of the time and has to stop and start.</p>
+  <div id="loads" class="chart" role="img" aria-label="Steam needed in four operations, and the burner's lowest output, as a share of the boiler's rating."></div>
+  <p class="quiet">The shaded band is the likely range for the burner's lowest output, {{ burner.low_fire.low|floatformat:0 }} to {{ burner.low_fire.high|floatformat:0 }}%. Left of it, the burner has to cycle.</p>
+  <h3>Evidence for the low-fire figure</h3>
+  <ul>
+    <li><strong>Steam and pressure:</strong> through about 20 firings on 28 and 29 November 2025, output while lit stayed between 34 and 37%, whether the pressure was low or close to the cut-off. It rose to about 45% once the burner was switched to modulate.</li>
+    <li><strong>Gas meter:</strong> while lit, the burner averaged {{ burner.gas_mean|floatformat:0 }}% of full input on running days, and never less than {{ burner.gas_lowest|floatformat:0 }}% on any day.</li>
+    <li><strong>What this doesn't show:</strong> whether the burner could go lower. It may be able to reach 10% with a different setting, but there is no sign of it doing so.</li>
+    <li><strong>Simple check:</strong> time the gas meter on low fire. About {{ burner.low_rate|floatformat:0 }} m³ an hour is {{ burner.low_fire.value|floatformat:0 }}%, and about {{ burner.tenth_rate|floatformat:0 }} m³ an hour is 10%.</li>
+  </ul>
+  <h3>Cost of the starts</h3>
+  <p>Each start sequence lasts about {{ burner.sequence }} seconds before the flame lights. Air drawn through the hot tubes in that time carries heat up the flue.</p>
+  <ul>
+    <li><strong>Calculated cost: {{ burner.pence_low|floatformat:0 }}p to {{ burner.pence_high|floatformat:0 }}p a start</strong>, or £{{ burner.day_low|floatformat:0 }} to £{{ burner.day_high|floatformat:0 }} a day. The low figure is full air flow for the {{ burner.purge }}-second timed purge only, and the high figure is for the whole sequence.
+    It is about {{ burner.colder|floatformat:0 }}% more at 0°C than at 20°C.</li>
+    <li><strong>Boiler pressure:</strong> over about 570 stops, pressure fell no faster during the start sequence than just before it. That points to the lower end.</li>
+    <li><strong>Daily gas:</strong> allowing for engines, length of day and weather, each extra start went with {{ burner.effect|floatformat:0 }} m³ more gas, with a likely range of {{ burner.effect_low|floatformat:0 }} to +{{ burner.effect_high|floatformat:0 }}. The daily records can't show an effect this small.</li>
+  </ul>
+  <h3>Better turndown</h3>
+  <p>To stay lit with all four hall engines running, the burner would have to go down to about {{ burner.loads.1.1|floatformat:0 }}%. To stay lit while only keeping them warm, it would have to reach about {{ burner.loads.0.1|floatformat:0 }}%.</p>
+  <p>Removing every start would save £{{ burner.year_low|floatformat:0 }} to £{{ burner.year_high|floatformat:0 }} a year. A better burner could also cut the heat lost up the flue while it is lit, and would wear less. Each point of boiler efficiency gained is worth about £{{ efficiency_point|floatformat:0 }} a year, but these records can't say how many points are available. A combustion test at low and high fire would.</p>
+</section>
+{% endif %}
+
+
+<details class="panel">
+  <summary>Caveats on data accuracy</summary>
   <ul>
     <li><strong>Daily estimate:</strong> it explains {{ model.explained|floatformat:0 }}% of the difference between days and is typically out by {{ model.typical_error|floatformat:0 }} m³ for a single day.
     Likely ranges (95%) are {{ per_engine_hour.low|floatformat:0 }} to {{ per_engine_hour.high|floatformat:0 }} m³ for an engine-hour and {{ per_hour_open.low|floatformat:0 }} to {{ per_hour_open.high|floatformat:0 }} m³ for an hour longer.</li>
@@ -323,15 +361,15 @@ ol, ul { padding-left: 24px; }
     <li><strong>Individual engines:</strong> the daily records can't tell them apart, because they follow nearly the same timetable each day.</li>
     <li><strong>Gas meter:</strong> it also supplies the heating and the café kitchen, so some of the effect of cold weather is the heating.</li>
     {% if steam %}<li><strong>Steam figures:</strong> they come from two days. Bull and the 90 Inch were each measured for one short run.</li>
-    <li><strong>Pipe losses:</strong> this is the weakest figure. The meter showed {{ steam.parts.pipes|floatformat:0 }} kg/h over 8 minutes on the 29th, but {{ steam.phases.shut.rate|floatformat:0 }} over 3 minutes on the 28th. Any feed tank heating at the time is included, and the records don't say when it was on.</li>
+    <li><strong>Steam for the pipes:</strong> this is the weakest figure, and it probably includes some jackets and engine warming. The meter showed {{ steam.parts.pipes|floatformat:0 }} kg/h over 8 minutes on the 29th, but {{ steam.phases.shut.rate|floatformat:0 }} over 3 minutes on the 28th. Any feed tank heating at the time is included, and the records don't say when it was on.</li>
     <li><strong>Initial warming:</strong> engines and pipes take extra steam for some time after they first look hot, so some of it may be counted as system losses.</li>
     <li><strong>Feed tank:</strong> its losses are calculated from its size and temperature, for {{ steaming_hours }} hours on each of {{ steam_days_a_year }} steam days a year. Overnight cooling is extra: a full hot tank holds about £{{ steam.losses.kept_pounds|floatformat:0 }} of heat.</li>{% endif %}
-    {% if burner %}<li><strong>Burner:</strong> its lowest output is worked out from steam flow and boiler pressure, not read from its data plate. The air flow is calculated from the boiler's rating.</li>{% endif %}
+    {% if burner %}<li><strong>Burner:</strong> its lowest output is worked out from steam flow and boiler pressure, not read from its data plate. Full input is taken from the boiler's rating at 80% efficiency. The air flow is calculated from the boiler's rating.</li>{% endif %}
     {% if missing %}<li><strong>Missing engine times:</strong> {{ missing|length }} running day{{ missing|pluralize }} could not be used: {% for d in missing %}{{ d|date:"j M Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</li>{% endif %}
   </ul>
   <p class="quiet">Warm-ups, tests and inspections are left out of the daily estimate. Rebuilt each night from the boiler records; last built {{ built|date:"j F Y, H:i" }}.
   Temperatures by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0).</p>
-</section>
+</details>
 
 {% if steam %}
 <details class="panel">
@@ -373,8 +411,6 @@ const B = D.model.effects, V = D.model.covariance;
 const row = (hours, length, temperature) => [1, hours, length, temperature];
 const estimate = x => x.reduce((sum, v, i) => sum + v * B[i], 0);
 const margin = x => 1.96 * Math.sqrt(x.reduce((s, a, i) => s + x.reduce((t, b, j) => t + a * b * V[i][j], 0), 0));
-
-document.querySelectorAll("[data-pounds]").forEach(e => { e.textContent = pounds(+e.dataset.pounds); });
 
 const config = {displayModeBar: false, responsive: true};
 function layout(more) {
@@ -554,7 +590,8 @@ function drawSankey() {
     const colour = {warming: "violet", losses: "aqua", running: "orange"}[u.kind], h = u.kwh * thick, text = `${u.name}: ${kwh(u.kwh)}, ${Math.round(u.kg).toLocaleString("en-GB")} kg of steam, £${Math.round(u.pounds)} of gas`;
     band(2, from, 3, to, u.kwh, colour, text);
     node(3, to, u.kwh, colour, text);
-    const at = u.name.includes(": ") ? u.name.indexOf(": ") + 1 : u.name.lastIndexOf(" ", 15), name = narrow && u.name.length > 16 ? [u.name.slice(0, at), u.name.slice(at + 1)] : [u.name];
+    const name = u.name.startsWith("System losses: pipes") ? (narrow ? ["System losses:", "pipes, jackets and", "engines kept hot"] : ["System losses: pipes, jackets", "and engines kept hot"])
+      : narrow && u.name.length > 16 ? [u.name.slice(0, u.name.lastIndexOf(" ", 15)), u.name.slice(u.name.lastIndexOf(" ", 15) + 1)] : [u.name];
     write(column[3] + bar + 8, to + h / 2 - 2 - 8 * (name.length - 1), [...name, `${share(u.kwh)}, £${Math.round(u.pounds)}`], "start", name.length);
     from += h;
     to += Math.max(h, narrow ? 34 : 20) + gap;
@@ -583,17 +620,17 @@ function drawBurner() {
   const names = loads.map(l => narrow ? l[0].replace(" and ", "<br>and ").replace("hall engines running", "<br>hall engines running").replace(" kept", "<br>kept") : l[0]);
   Plotly.react("loads", [{
     type: "bar", orientation: "h", y: names, x: loads.map(l => l[1]), width: 0.5, marker: {color: loads.map(l => css(l[0].endsWith("warm") ? "aqua" : "orange"))},
-    hovertemplate: loads.map(l => `${l[0]}: ${Math.round(l[1]).toLocaleString("en-GB")} kg/h<extra></extra>`),
+    hovertemplate: loads.map(l => `${l[0]}: ${Math.round(l[1])}%<extra></extra>`),
   }], layout({
     margin: {l: 10, r: 16, t: 28, b: 44},
-    xaxis: {range: [0, 1900], title: {text: "Steam, kg an hour"}}, yaxis: {tickfont: {color: css("ink"), size: narrow ? 11 : 13}, showgrid: false},
+    xaxis: {range: [0, 50], ticksuffix: "%", title: {text: "Share of the boiler's rated output"}}, yaxis: {tickfont: {color: css("ink"), size: narrow ? 11 : 13}, showgrid: false},
     shapes: [
       {type: "rect", yref: "paper", y0: 0, y1: 1, x0: low.low, x1: low.high, fillcolor: faint(css("quiet"), 0.25), line: {width: 0}, layer: "below"},
       {type: "line", yref: "paper", y0: 0, y1: 1, x0: low.value, x1: low.value, line: {color: css("ink"), width: 2, dash: "dot"}},
     ],
     annotations: [
       {x: low.value, yref: "paper", y: 1, yanchor: "bottom", text: "Burner's lowest output", showarrow: false, font: {color: css("ink")}},
-      ...loads.map((l, i) => ({x: l[1], y: names[i], text: Math.round(l[1]).toLocaleString("en-GB"), showarrow: false, xanchor: "left", xshift: 6, font: {color: css("ink")}, bgcolor: css("panel")})),
+      ...loads.map((l, i) => ({x: l[1], y: names[i], text: `${Math.round(l[1])}%`, showarrow: false, xanchor: "left", xshift: 6, font: {color: css("ink")}, bgcolor: css("panel")})),
     ],
   }), config);
 }

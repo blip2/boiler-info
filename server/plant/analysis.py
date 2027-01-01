@@ -183,7 +183,7 @@ def build(temperatures):
         base = effects[0] + typical["temperature"] * effects[3]
         return {
             "label": label, "hours": hours, "length": length, "base": base, "open": open_, "engines": engines,
-            "total": base + open_ + engines, "cost": (base + open_ + engines) * price,
+            "engines_cost": engines * price, "total": base + open_ + engines, "cost": (base + open_ + engines) * price,
         }
 
     examples = [parts("Typical steam day", steam), parts("Busiest steam days", steam.nlargest(5, "hours"))]
@@ -208,14 +208,14 @@ def build(temperatures):
     tariff = read(TARIFF, (days.index[-1],)).iloc[0]
     year = year_use(days.index[-1], price)
     main = next(e for e in examples if e["label"] == "Typical steam day")
-    return {
+    result = {
         "days": [one_day(date, d) for date, d in days.iterrows()],
         "first": days.index[0], "last": days.index[-1], "missing": missing, "price": price,
         "typical": typical, "typical_day": main, "examples": examples, "steam_days_a_year": int(last_year.sum()),
         "per_engine_hour": span(effects[1], errors[1]), "per_hour_open": span(effects[2], errors[2]),
         "per_degree_colder": float(-effects[3]), "pence": 100 * price, "tariff": tariff.to_dict(), "tariff_pence": 100 * float(tariff.pounds_per_kwh),
         "pounds_per_degree": float(-effects[3]) * price, "cold_day": float(-effects[3]) * price * 20,
-        "year": year,
+        "year": year, "hour_pounds": price * float(effects[1]), "open_pounds": price * float(effects[2]),
         "efficiency_point": steam_data and round(year["running"]["pounds"] / (steam_data["efficiency"] + 1), -1), "carbon": round(main["total"] * steam_meter.GAS_ENERGY * CARBON, -1),
         "burner": steam_data and burner_starts.build(
             full, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum()), TERMS, solve, spread),
@@ -233,3 +233,11 @@ def build(temperatures):
         "limits": {t: [float(days[t].min()), float(days[t].max())] for t in TERMS},
         "engines_at_once": [float((days.hours / days.length).min()), float((days.hours / days.length).max())],
     }
+    if steam_data:
+        rows = [("Cover and insulate the feed tank", result["tank_year"], ""), ("Warm up for half an hour less", result["half_hour_year"], "")]
+        if result["burner"]:
+            b = result["burner"]
+            rows += [("Burner: no cycling", b["year_high"], f"£{b['year_low']:.0f} to £{b['year_high']:.0f}"), ("Burner: each point of efficiency", result["efficiency_point"], "")]
+        most = max(value for _, value, _ in rows)
+        result["savings"] = [{"name": n, "width": 100 * v / most, "label": label or f"£{v:.0f}"} for n, v, label in rows]
+    return result

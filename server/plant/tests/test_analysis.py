@@ -151,6 +151,9 @@ class AnalysisTests(Folder, TestCase):
             self.assertAlmostEqual(energy["steam"], day["total"] * steam.STEAM_HEAT)
         # Bull ran for 15 minutes at 600 kg/h more than the pipes take.
         self.assertAlmostEqual([u["kg"] for u in result["days"][1]["energy"]["rows"] if u["name"] == "Bull running"][0], 150, delta=5)
+        bull = result["cornish"][1]  # on its own, for half an hour
+        self.assertAlmostEqual(bull["running"], 300 * result["gas_per_kg"] * page["price"])
+        self.assertAlmostEqual(bull["warming"], 0)
         second = result["days"][1]
         running = (15 + 22) * 20  # kg
         self.assertAlmostEqual(second["idle_share"], 100 * (1 - running / second["total"]), places=1)
@@ -172,6 +175,7 @@ class AnalysisTests(Folder, TestCase):
         result = burner.build(days, pd.DataFrame(rows), {"phases": phases}, 0.06, 25, analysis.TERMS, analysis.solve, analysis.spread)
         self.assertEqual([p[1] for p in result["points"]][:3], [5, 6, 7])
         self.assertAlmostEqual(result["effect"], 0, places=5)
+        self.assertAlmostEqual(result["loads"][0][1], 100 * 325 / steam.RATED)
         self.assertAlmostEqual(result["warm_share"], 25)
         self.assertLess(result["pence_low"], result["pence_high"])
 
