@@ -1,0 +1,318 @@
+{% load l10n %}
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engines and gas use | London Museum of Water &amp; Steam</title>
+<meta name="description" content="How much gas the museum's engines use, from the boiler and engine records.">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f1f3f5, #14181c); --panel: light-dark(#fff, #1d2329); --ink: light-dark(#14202b, #e8edf1);
+  --quiet: light-dark(#56636f, #a3b0bb); --line: light-dark(#dde3e8, #323b44); --link: light-dark(#17356b, #7ea6ea);
+  --blue: light-dark(#257de0, #338ced); --orange: light-dark(#f47230, #e76624); --aqua: light-dark(#00b894, #00a888);
+  --cold: light-dark(#0f4a96, #1b64be); --mild: light-dark(#257de0, #519ced); --warm: light-dark(#84b9f3, #b6d5f8);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header { padding: 10px 16px; background: #17356b; color: #fff; display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between; }
+header a { color: #fff; }
+header strong { font-weight: 700; }
+main { max-width: 960px; margin: auto; padding: 16px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 16px 0 8px; text-wrap: balance; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; }
+a { color: var(--link); }
+p { margin: 0 0 12px; max-width: 70ch; }
+.quiet { color: var(--quiet); font-size: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin: 20px 0; }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: 20px 0; }
+.tiles .panel { margin: 0; }
+.tiles b { display: block; font-size: 32px; line-height: 1.2; font-weight: 650; }
+.tiles span { display: block; }
+.controls { display: grid; gap: 16px 28px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: 16px 0; }
+label { display: block; }
+label output { float: right; font-weight: 650; }
+input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--blue); }
+select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-height: 42px; max-width: 100%; }
+fieldset { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+legend { padding: 0; float: left; margin-right: 20px; }
+:focus-visible { outline: 3px solid #f2a600; outline-offset: 1px; }
+.result { border-top: 1px solid var(--line); padding-top: 16px; }
+.result b { font-size: 24px; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--quiet); margin: 8px 0; }
+.key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.key .dot { border-radius: 50%; }
+.key .diamond { width: 10px; height: 10px; border-radius: 1px; transform: rotate(45deg); background: var(--quiet); }
+.chart { width: 100%; }
+#parts { height: 250px; } #scatter { height: 420px; } #day { height: 340px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--link); }
+.scroll { overflow: auto; max-height: 420px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--quiet); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+li { margin-bottom: 8px; max-width: 70ch; }
+@media (max-width: 560px) { .panel { padding: 14px; } h1 { font-size: 24px; } }
+</style>
+</head>
+<body>
+<header><strong>London Museum of Water &amp; Steam</strong><a href="/">Boiler dashboards</a></header>
+<main>
+<h1>Running the engines takes about {{ engine_share|floatformat:0 }}% of the gas on a steam day</h1>
+<p>Most of the rest is used whether the engines turn or not: raising steam, and keeping it up for as long as the engines are on show.
+This is an estimate from {{ model.days }} running days, {{ first|date:"j F Y" }} to {{ last|date:"j F Y" }}.</p>
+
+<div class="tiles">
+  <div class="panel"><span>A typical steam day</span><b>£{{ typical_day.cost|floatformat:0 }}</b>
+    <span class="quiet">{{ typical_day.total|floatformat:0 }} m³ of gas, with {{ typical_day.hours|floatformat }} engine-hours</span></div>
+  <div class="panel"><span>One more engine for an hour</span><b data-pounds="{{ per_engine_hour.value|unlocalize }}"></b>
+    <span class="quiet">{{ per_engine_hour.value|floatformat:0 }} m³. Likely range {{ per_engine_hour.low|floatformat:0 }} to {{ per_engine_hour.high|floatformat:0 }} m³</span></div>
+  <div class="panel"><span>A running day one hour longer</span><b data-pounds="{{ per_hour_open.value|unlocalize }}"></b>
+    <span class="quiet">{{ per_hour_open.value|floatformat:0 }} m³, before counting the engines. Likely range {{ per_hour_open.low|floatformat:0 }} to {{ per_hour_open.high|floatformat:0 }} m³</span></div>
+</div>
+<p class="quiet">An engine-hour is one engine running for one hour, so three engines for two hours is six. The length of the running day is from the first
+engine starting to the last one stopping. Costs use the latest gas price, including VAT: {{ pence|floatformat:0 }}p per m³.</p>
+
+<section class="panel">
+  <h2>Where the gas goes</h2>
+  <p class="quiet">Estimated gas at {{ typical.temperature|floatformat:0 }}°C outside, in m³.</p>
+  <div class="key">
+    <span><i style="background:var(--blue)"></i>Raising steam, and other fixed use</span>
+    <span><i style="background:var(--aqua)"></i>Length of the running day</span>
+    <span><i style="background:var(--orange)"></i>Engines running</span>
+  </div>
+  <div id="parts" class="chart" role="img" aria-label="Estimated gas for three kinds of day. The figures are in the table below."></div>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">Engine-hours</th><th scope="col">Length (h)</th><th scope="col">Fixed (m³)</th><th scope="col">Length of day (m³)</th><th scope="col">Engines (m³)</th><th scope="col">Total (m³)</th><th scope="col">Cost</th></tr>
+    {% for e in examples %}<tr><td>{{ e.label }}</td><td>{{ e.hours|floatformat:1 }}</td><td>{{ e.length|floatformat:1 }}</td><td>{{ e.base|floatformat:0 }}</td><td>{{ e.open|floatformat:0 }}</td><td>{{ e.engines|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }}</td><td>£{{ e.cost|floatformat:0 }}</td></tr>
+    {% endfor %}</table></div></details>
+</section>
+
+<section class="panel">
+  <h2>What if we ran the engines more, or less?</h2>
+  <p class="quiet">Starts at a typical steam day. The sliders stop at the least and most on record.</p>
+  <div class="controls">
+    <label>Engine-hours <output id="hours-out"></output><input type="range" id="hours" step="0.5"></label>
+    <label>Running day, hours <output id="length-out"></output><input type="range" id="length" step="0.25"></label>
+    <label>Outside temperature <output id="temperature-out"></output><input type="range" id="temperature" step="1"></label>
+  </div>
+  <div class="result" aria-live="polite">
+    <p><b id="total"></b></p>
+    <p id="change"></p>
+    <p id="year"></p>
+    <p id="unusual" class="quiet"></p>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Every running day on record</h2>
+  <fieldset><legend>Show gas</legend>
+    <label><input type="radio" name="view" value="metered" checked> as metered</label>
+    <label><input type="radio" name="view" value="adjusted"> adjusted to a {{ typical.length|floatformat }}-hour day at {{ typical.temperature|floatformat:0 }}°C</label>
+  </fieldset>
+  <div class="key">
+    <span><i class="dot" style="background:var(--cold)"></i>Below 8°C</span>
+    <span><i class="dot" style="background:var(--mild)"></i>8 to 15°C</span>
+    <span><i class="dot" style="background:var(--warm)"></i>Above 15°C</span>
+    <span><i class="diamond"></i>Hire or special event</span>
+    <span id="line-key" hidden>Line: the estimate, with its likely range shaded</span>
+  </div>
+  <div id="scatter" class="chart" role="img" aria-label="Gas used against engine-hours for each running day. The figures are in the table below."></div>
+  <p class="quiet" id="view-note"></p>
+  <details><summary>Show as a table</summary><div class="scroll"><table>
+    <tr><th scope="col">Day</th><th scope="col">Type</th><th scope="col">Engine-hours</th><th scope="col">Length (h)</th><th scope="col">Outside (°C)</th><th scope="col">Gas (m³)</th><th scope="col">Cost</th></tr>
+    {% for d in days reversed %}<tr><td>{{ d.label }}</td><td>{{ d.type }}</td><td>{{ d.hours|floatformat:1 }}</td><td>{{ d.length|floatformat:1 }}</td><td>{{ d.temperature|floatformat:0 }}</td><td>{{ d.gas|floatformat:0 }}</td><td>{% if d.cost is not None %}£{{ d.cost|floatformat:0 }}{% endif %}</td></tr>
+    {% endfor %}</table></div></details>
+</section>
+
+<section class="panel">
+  <h2>Inside one day</h2>
+  <p><label>Day <select id="pick"></select></label></p>
+  <p class="quiet" id="day-note"></p>
+  <div id="day" class="chart" role="img" aria-label="When each engine ran, and when the burner was lit, on the chosen day."></div>
+</section>
+
+<section class="panel">
+  <h2>How sure are we?</h2>
+  <ul>
+    {% if within %}<li><strong>A second method gives {{ within.value|floatformat:0 }} m³ for each engine-hour</strong> (likely range {{ within.low|floatformat:0 }} to
+    {{ within.high|floatformat:0 }}), against {{ per_engine_hour.value|floatformat:0 }} m³ above. It looks at how hard the burner worked each half hour on {{ within_days }} steam days, as engines
+    started and stopped, instead of comparing one day with another.</li>{% endif %}
+    <li><strong>The estimate explains {{ model.explained|floatformat:0 }}% of the difference between days.</strong> For a single day it is typically out by about {{ model.typical_error|floatformat:0 }} m³.</li>
+    <li><strong>The split between "fixed" and "length of day" is rough.</strong> No day on record has steam up and no engines running, so the fixed part is worked out from days that did run.</li>
+    <li><strong>This cannot say which engine uses the most.</strong> The engines follow nearly the same timetable each day. Trying different timetables, or reading the gas
+    meter every hour, would show it.</li>
+    <li><strong>Cold days use more gas</strong>: about {{ per_degree_colder|floatformat:0 }} m³ for each degree colder. Some of that may be the heating, as the meter also supplies the heating and the café kitchen.</li>
+    {% if missing %}<li><strong>{{ missing|length }} running day{{ missing|pluralize }} could not be used</strong>, because the engine times have not been entered: {% for d in missing %}{{ d|date:"j M Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</li>{% endif %}
+  </ul>
+  <p class="quiet">"Likely range" means a 95% range. Warm-ups, tests and inspections are left out. Rebuilt each night from the boiler records; last built {{ built|date:"j F Y, H:i" }}.
+  Temperatures by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0).</p>
+</section>
+</main>
+
+{{ chart_data|json_script:"data" }}
+<script src="plotly-basic.min.js"></script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const css = name => {  // Plotly needs a plain colour, not light-dark()
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.color = `var(--${name})`;
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+};
+const faint = (colour, a) => colour.replace(/^rgb\((.*)\)$/, `rgba($1, ${a})`);
+const pounds = m3 => "£" + Math.round(Math.abs(m3) * D.price).toLocaleString("en-GB");
+const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
+const one = n => n.toLocaleString("en-GB", {maximumFractionDigits: 2});
+
+const B = D.model.effects, V = D.model.covariance;
+const row = (hours, length, temperature) => [1, hours, length, temperature];
+const estimate = x => x.reduce((sum, v, i) => sum + v * B[i], 0);
+const margin = x => 1.96 * Math.sqrt(x.reduce((s, a, i) => s + x.reduce((t, b, j) => t + a * b * V[i][j], 0), 0));
+
+document.querySelectorAll("[data-pounds]").forEach(e => { e.textContent = pounds(+e.dataset.pounds); });
+
+const config = {displayModeBar: false, responsive: true};
+function layout(more) {
+  const axis = {gridcolor: css("line"), zeroline: false, linecolor: css("line"), fixedrange: true, automargin: true};
+  return {
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", showlegend: false, dragmode: false,
+    font: {family: "system-ui, sans-serif", size: 13, color: css("quiet")},
+    hoverlabel: {bgcolor: css("panel"), bordercolor: css("line"), font: {color: css("ink"), size: 13}, align: "left"},
+    margin: {l: 10, r: 16, t: 10, b: 44}, ...more,
+    xaxis: {...axis, ...more.xaxis}, yaxis: {...axis, ...more.yaxis},
+  };
+}
+
+function drawParts() {
+  const days = [...D.examples].reverse(), narrow = innerWidth < 560;
+  const names = days.map(d => narrow ? d.label.replace(" or special", "<br>or special").replace(" steam", "<br>steam") : d.label);
+  const bar = (key, name, colour) => ({
+    type: "bar", orientation: "h", y: names, x: days.map(d => d[key]), width: 0.5,
+    marker: {color: css(colour), line: {color: css("panel"), width: 2}},
+    hovertemplate: days.map(d => `${name}: ${Math.round(d[key])} m³ (${pounds(d[key])})<extra></extra>`),
+  });
+  const top = Math.max(...days.map(d => d.total));
+  Plotly.react("parts", [
+    bar("base", "Raising steam, and other fixed use", "blue"), bar("open", "Length of the running day", "aqua"),
+    bar("engines", "Engines running", "orange"),
+  ], layout({
+    barmode: "stack", xaxis: {range: [0, top * 1.22], title: {text: "Gas, m³"}}, yaxis: {tickfont: {color: css("ink")}, showgrid: false},
+    annotations: days.map((d, i) => ({
+      x: d.total, y: names[i], text: (narrow ? "" : `${Math.round(d.total)} m³, `) + `£${Math.round(d.cost)}`, showarrow: false, xanchor: "left", xshift: 6,
+      font: {color: css("ink")},
+    })),
+  }), config);
+}
+
+function drawScatter() {
+  const adjusted = document.querySelector("[name=view]:checked").value === "adjusted";
+  const days = D.days.filter(d => d.temperature !== null);
+  const gas = d => adjusted
+    ? d.gas - B[2] * (d.length - D.typical.length) - B[3] * (d.temperature - D.typical.temperature) : d.gas;
+  const colour = t => css(t < 8 ? "cold" : t <= 15 ? "mild" : "warm");
+  const traces = [];
+  if (adjusted) {
+    const [low, high] = D.limits.hours, xs = Array.from({length: 30}, (_, i) => low + (high - low) * i / 29);
+    const rows = xs.map(h => row(h, D.typical.length, D.typical.temperature));
+    const edge = sign => rows.map(x => estimate(x) + sign * margin(x));
+    traces.push(
+      {x: [...xs, ...[...xs].reverse()], y: [...edge(1), ...edge(-1).reverse()], fill: "toself", fillcolor: faint(css("quiet"), 0.16), line: {width: 0}, mode: "lines", hoverinfo: "skip"},
+      {x: xs, y: rows.map(estimate), mode: "lines", line: {color: css("ink"), width: 2}, hoverinfo: "skip"});
+  }
+  traces.push({
+    x: days.map(d => d.hours), y: days.map(gas), mode: "markers", customdata: days.map(d => d.date),
+    marker: {size: 11, color: days.map(d => colour(d.temperature)), symbol: days.map(d => d.type === "Steam up" ? "circle" : "diamond"), line: {color: css("panel"), width: 2}},
+    text: days.map(d => `<b>${d.label}</b><br>${d.type.replace(/[<&]/g, "")}<br>${Math.round(d.gas)} m³ metered` + (adjusted ? `, ${Math.round(gas(d))} m³ adjusted` : "")
+      + `<br>${one(d.hours)} engine-hours over ${one(d.length)} hours<br>${Math.round(d.temperature)}°C outside`),
+    hovertemplate: "%{text}<extra></extra>",
+  });
+  $("line-key").hidden = !adjusted;
+  $("view-note").textContent = adjusted
+    ? "Taking out the weather and the length of the day leaves the effect of the engines. Select a dot to see that day below."
+    : "Days with more engine-hours are also longer, and weather matters too, so this slope is steeper than the effect of the engines alone. Select a dot to see that day below.";
+  Plotly.react("scatter", traces, layout({
+    hovermode: "closest", hoverdistance: 24,
+    xaxis: {title: {text: "Engine-hours"}, range: [0, D.limits.hours[1] + 1]},
+    yaxis: {title: {text: adjusted ? "Gas, m³, adjusted" : "Gas, m³"}, range: [0, Math.max(...D.days.map(d => d.gas)) * 1.1]},
+  }), config);
+}
+
+function drawDay() {
+  const d = D.days.find(x => x.date === $("pick").value);
+  const engines = [...new Set(d.runs.map(r => r[0]))].reverse();
+  const bars = (periods, y, colour, name) => ({
+    type: "bar", orientation: "h", y, base: periods.map(p => p[0]), x: periods.map(p => p[1] - p[0]), width: 0.55,
+    marker: {color: css(colour)}, hovertemplate: periods.map((p, i) => `${name || y[i]}: ${clock(p[0])} to ${clock(p[1])}<extra></extra>`),
+  });
+  const times = [...d.runs.map(r => r.slice(1)), ...d.burner];
+  const from = Math.floor(Math.min(...times.map(t => t[0])) / 60) * 60, to = Math.ceil(Math.max(...times.map(t => t[1])) / 60) * 60;
+  const step = innerWidth < 560 ? 120 : 60, ticks = [];
+  for (let t = from; t <= to; t += step) ticks.push(t);
+  const lit = d.burner.reduce((s, b) => s + b[1] - b[0], 0) / 60;
+  $("day-note").textContent = `${d.type}: ${Math.round(d.gas)} m³ of gas` + (d.cost === null ? "" : `, £${Math.round(d.cost)}`)
+    + `, ${d.hours.toFixed(1)} engine-hours. ` + (d.burner.length ? `Burner lit for ${lit.toFixed(1)} hours.` : "The burner was not recorded.");
+  Plotly.react("day", [
+    bars(d.runs.map(r => r.slice(1)), d.runs.map(r => r[0]), "blue"),
+    bars(d.burner, d.burner.map(() => "Burner lit"), "orange", "Burner lit"),
+  ], layout({
+    barmode: "overlay", hovermode: "closest",
+    xaxis: {range: [from, to], tickvals: ticks, ticktext: ticks.map(clock)},
+    yaxis: {categoryorder: "array", categoryarray: ["Burner lit", ...engines], tickfont: {color: css("ink")}, showgrid: false},
+  }), config);
+}
+
+const LEVERS = ["hours", "length", "temperature"];
+function whatIf() {
+  const [hours, length, temperature] = LEVERS.map(k => +$(k).value);
+  $("hours-out").textContent = one(hours);
+  $("length-out").textContent = one(length);
+  $("temperature-out").textContent = `${temperature}°C`;
+  // The sliders move in steps, so a typical day is the nearest step to it.
+  const x = row(hours, length, temperature), moved = x.map((v, i) => v - start[i]);
+  const change = estimate(moved), give = margin(moved);
+  const gas = estimate(row(D.typical.hours, D.typical.length, D.typical.temperature)) + change;
+  $("total").textContent = `${Math.round(gas)} m³, ${pounds(gas)}`;
+  const same = moved.every(v => Math.abs(v) < 1e-9);
+  const signed = v => `${v < 0 ? "−" : "+"}${pounds(v)}`;
+  $("change").textContent = same ? "A typical steam day." :
+    `${pounds(change)} ${change < 0 ? "less" : "more"} than a typical steam day. Likely range: ${signed(change - give)} to ${signed(change + give)}.`;
+  $("year").textContent = same || Math.abs(moved[3]) > 1e-9 ? "" :
+    `On all ${D.steam_days_a_year} steam days in the last year, that would be about ${pounds(change * D.steam_days_a_year)} ${change < 0 ? "less" : "more"}.`;
+  const [few, many] = D.engines_at_once, rate = hours / length;
+  $("unusual").textContent = rate < few - 0.05 || rate > many + 0.05
+    ? `That is ${rate.toFixed(1)} engines running at a time on average. Days on record had ${few.toFixed(1)} to ${many.toFixed(1)}, so treat this as a guess.` : "";
+}
+let start;
+for (const k of LEVERS) {
+  const input = $(k), step = +input.step;
+  input.min = Math.ceil(D.limits[k][0] / step) * step;
+  input.max = Math.floor(D.limits[k][1] / step) * step;
+  input.value = Math.round(D.typical[k] / step) * step;
+  input.addEventListener("input", whatIf);
+}
+start = row(...LEVERS.map(k => +$(k).value));
+
+for (const d of [...D.days].reverse()) $("pick").add(new Option(`${d.label}, ${d.type}`, d.date));
+$("pick").addEventListener("change", drawDay);
+document.querySelectorAll("[name=view]").forEach(e => e.addEventListener("change", drawScatter));
+const draw = () => { drawParts(); drawScatter(); drawDay(); };
+whatIf();
+draw();
+$("scatter").on("plotly_click", e => {
+  const date = e.points[0].customdata;
+  if (!date) return;
+  $("pick").value = date;
+  drawDay();
+  $("pick").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+matchMedia("(max-width: 559px)").addEventListener("change", draw);
+</script>
+</body>
+</html>

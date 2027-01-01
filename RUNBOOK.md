@@ -177,12 +177,29 @@ lockout within 3 minutes of the last alert is sent when the time is up. The code
 
 ## Daily tasks
 
-Ofelia runs `python manage.py dailytasks` once a day: it thins old readings and clears expired sign-ins. Set the number of days
+Ofelia runs `python manage.py dailytasks` once a day: it thins old readings, clears expired sign-ins and
+rebuilds the page below. Set the number of days
 kept in full with `FULL_DETAIL_DAYS` in `.env`.
 
 Ofelia finds jobs in every container on the host that has its labels, so only one should run. **If saor's is already running
 on this server, set `COMPOSE_PROFILES=` to nothing in `.env`** before starting the stack. If a second one runs, jobs run twice. After
 adding or changing a job, restart Ofelia and check that its log lists `server-dailytasks`.
+
+## Engines and gas use
+
+<https://boiler.blip2.net/analysis/> is a static page in `server/analysis/`, rebuilt by the daily tasks. To set it up, or to rebuild it straight
+after approving sheets:
+
+    cd server
+    docker compose up -d --build
+    docker compose restart nginx grafana     # the first time only, for the new address and links
+    docker compose exec app python manage.py build_analysis
+
+The server must be able to reach `archive-api.open-meteo.com` for daily temperatures. They are saved in `server/analysis/weather.json`, so the page
+is still rebuilt when that site is down. If there is too little data, the command says so and leaves the last page in place.
+
+It uses days from 23 November 2024 with both gas and engine times, and lists the days that lack engine times. The method is described in
+`server/plant/analysis.py`. Grafana's sidebar can't link to it, because Grafana looks for the address among its own pages.
 
 ## Backups of the new database
 

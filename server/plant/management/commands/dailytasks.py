@@ -9,3 +9,4 @@ class Command(BaseCommand):
         call_command("thin_readings", stdout=self.stdout)
         call_command("clearsessions")
         call_command("cleartokens", stdout=self.stdout)
+        call_command("build_analysis", stdout=self.stdout, stderr=self.stderr)  # last, as it relies on another site

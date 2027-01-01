@@ -5,3 +5,4 @@ grafana-data
 staticfiles
 __pycache__
 media
+analysis

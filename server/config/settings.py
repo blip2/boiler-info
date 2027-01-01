@@ -89,6 +89,8 @@ LOGOUT_REDIRECT_URL = "/ops/login/"
 
 # Scans of paper sheets. Private: only the app serves them, to people who have signed in.
 MEDIA_ROOT = BASE_DIR / "media"
+# The page that build_analysis writes. Public: nginx serves this folder at /analysis/.
+ANALYSIS_ROOT = BASE_DIR / "analysis"
 
 # Lets Claude connect to /ops/mcp. The only client accepted is Claude itself, which is identified by
 # a document on claude.ai, so there is no open registration.
