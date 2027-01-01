@@ -109,7 +109,7 @@ In Claude, open Settings > Connectors, add a custom connector with the address `
 with your account for this site when asked. The account needs the "add sheet" and "change sheet" permissions, or
 superuser status.
 
-Claude can then look at uploaded scans, submit drafts and query the public data. It cannot approve anything. Only Claude can
+Claude can then upload and look at scans, submit drafts and query the public data. It cannot approve anything. Only Claude can
 connect, because the server accepts no other client. To disconnect it, delete its access and refresh tokens in the admin site.
 
 If it won't connect, check that <https://boiler.blip2.net/.well-known/oauth-protected-resource/ops/mcp> shows JSON. If not, the
@@ -119,6 +119,9 @@ has the reason on a line starting with "CIMD". Wait a minute after a failure bef
 ## 8. Add paper sheets
 
 1. Upload the scan at <https://boiler.blip2.net/ops/>. One PDF can hold several days.
+   Or give the photos or PDF to Claude and ask it to add them. It uploads with a link that lasts 15 minutes, so it must be
+   able to run commands and reach `boiler.blip2.net`: allow that address in Claude's network settings for code execution,
+   or in the environment's network access for Claude Code on the web.
 2. Ask Claude: "Read the new operations sheets in LMWS boiler data." Or tick the pages for a day and enter it by hand.
 3. Open each draft, compare it with the scan, correct it and press Approve. This replaces what the spreadsheet had for the
    same meters on that date.

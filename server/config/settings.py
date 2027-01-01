@@ -93,7 +93,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Lets Claude connect to /ops/mcp. The only client accepted is Claude itself, which is identified by
 # a document on claude.ai, so there is no open registration.
 OAUTH2_PROVIDER = {
-    "SCOPES": {"sheets": "Read scans, dashboard data and drafts, and add draft sheets. It cannot approve them."},
+    "SCOPES": {"sheets": "Read scans, dashboard data and drafts, and add scans and draft sheets. It cannot approve them."},
     "DEFAULT_SCOPES": ["sheets"],
     "CIMD_ENABLED": True,
     "CIMD_REGISTRATION_PERMISSION_CLASSES": ["oauth2_provider.cimd.HostAllowlistCIMDPermission"],

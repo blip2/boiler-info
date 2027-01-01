@@ -94,7 +94,7 @@ steaming feed: a warm-up can put 30-70 m³ through the feed meter without making
 
 ## Getting sheets in
 
-1. Upload the scan to the app, and ask Claude to read the new sheets.
+1. Upload the scan to the app, or give it to Claude to upload, and ask Claude to read the new sheets.
 2. Claude calls the MCP server for the page images, the form definition and previous readings.
 3. Claude submits a **draft**. The server validates it and returns any queries.
 4. A person compares the draft with the scan and approves it. MCP has no approve tool.
@@ -102,7 +102,7 @@ steaming feed: a warm-up can put 30-70 m³ through the feed meter without making
 The same form works by hand, on a phone, without Claude. Unattended extraction through the Claude API can
 be added later and would produce the same drafts.
 
-MCP tools: `get_form`, `list_scans`, `get_scan_page`, `get_previous_readings`, `submit_draft`, `list_drafts`, `query_data`.
+MCP tools: `get_form`, `upload_scan`, `list_scans`, `get_scan_page`, `get_previous_readings`, `submit_draft`, `list_drafts`, `query_data`.
 Sign-in uses OAuth, and only Claude is accepted as a client. Claude cannot replace a draft that a person has edited.
 
 Checks, chosen from problems in the sample sheets and sheet data:
