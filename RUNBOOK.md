@@ -162,7 +162,7 @@ The old data stays in `influxdb/` and `grafana/`. Delete those folders by hand o
 
 ## Lockout alerts
 
-The Pi sends an ntfy alert each time the lockout signal comes on, at most one every 3 minutes. A lockout within 3 minutes of the
+The Pi sends a low-priority (silent) ntfy alert each time the lockout signal comes on, at most one every 3 minutes. A lockout within 3 minutes of the
 last alert is sent when the time is up. The signal also comes on at most normal shutdowns, so expect an alert then too. The code
 is in `lockout.py`.
 

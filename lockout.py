@@ -36,7 +36,7 @@ class LockoutAlert:
         self.locked = locked
 
     def send(self, message):
-        headers = {"Title": "Boiler lockout", "Priority": "high", "Tags": "warning"}
+        headers = {"Title": "Boiler lockout", "Priority": "low", "Tags": "warning"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         request = urllib.request.Request(self.url, data=message.encode(), headers=headers)
