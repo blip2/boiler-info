@@ -71,15 +71,32 @@ class LockoutTests(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(self.server.got[0][1], "low")
 
-    def test_low_never_replaces_a_waiting_high(self):
-        self.feed(False, True)
-        time.sleep(0.2)
-        self.feed(False, burner=True)
+    def lockout(self, burner):
+        """A lockout, after any earlier one has cleared and the burner's last run is long enough ago."""
+        time.sleep(0.25)
+        self.feed(False, burner=burner)
         self.feed(True)
-        time.sleep(0.3)
-        self.feed(False, True)
+
+    def test_low_never_replaces_a_waiting_high(self):
+        for burner in (True, True, False):
+            self.lockout(burner)
         time.sleep(1)
+        self.assertEqual([got[1] for got in self.server.got], ["high", "high"])
+        self.assertGreaterEqual(self.server.got[1][0] - self.server.got[0][0], 0.95)
+
+    def test_high_does_not_wait_after_a_low(self):
+        for burner in (False, False, True):  # the second low is waiting when the high arrives
+            self.lockout(burner)
+        time.sleep(0.2)
         self.assertEqual([got[1] for got in self.server.got], ["low", "high"])
+
+    def test_low_waits_after_a_high(self):
+        for burner in (True, False):
+            self.lockout(burner)
+        time.sleep(0.3)
+        self.assertEqual([got[1] for got in self.server.got], ["high"])
+        time.sleep(0.8)
+        self.assertEqual([got[1] for got in self.server.got], ["high", "low"])
 
     def test_token_is_sent_only_if_set(self):
         self.alert.send("x")

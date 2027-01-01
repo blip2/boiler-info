@@ -167,8 +167,8 @@ The Pi sends an ntfy alert each time the lockout signal comes on:
 - **High priority** if the burner was on in the 5 seconds before, so the lockout has stopped the boiler.
 - **Low priority** (silent) otherwise. Lockouts are normal when starting, testing and shutting down.
 
-It sends at most one every 3 minutes. A lockout within 3 minutes of the last alert is sent when the time is up, high priority ones
-first. The code is in `lockout.py`.
+It sends at most one every 3 minutes, except that a high priority alert goes straight away if the last one was low. Otherwise a
+lockout within 3 minutes of the last alert is sent when the time is up. The code is in `lockout.py`.
 
 ## Daily tasks
 

@@ -21,7 +21,7 @@ class LockoutAlert:
     is low priority, as lockouts are normal when starting, testing and shutting down.
 
     A lockout inside the gap is sent when the gap ends. If there are several, only the newest is sent, but a low
-    priority one never replaces a high priority one.
+    priority one never replaces a high priority one. A high priority alert does not wait if the last one was low.
     """
 
     def __init__(self, url, token=None):
@@ -29,7 +29,7 @@ class LockoutAlert:
         self.locked = None  # unknown, so a lockout already on at startup sends nothing
         self.burner_on = None  # monotonic time the burner was last seen on
         self.waiting = None  # (monotonic time of the lockout, message, high)
-        self.last_sent = None
+        self.last_sent = None  # (monotonic time, high)
         self.changed = threading.Condition()
 
     def update(self, locked, burner, pressure):
@@ -64,8 +64,8 @@ class LockoutAlert:
             with self.changed:
                 while not self.waiting:
                     self.changed.wait()
-                if self.last_sent is not None:
-                    delay = self.last_sent + MIN_GAP - time.monotonic()
+                if self.last_sent and (self.last_sent[1] or not self.waiting[2]):
+                    delay = self.last_sent[0] + MIN_GAP - time.monotonic()
                     if delay > 0:
                         self.changed.wait(delay)
                         continue
@@ -81,7 +81,7 @@ class LockoutAlert:
                 time.sleep(RETRY)
                 continue
             with self.changed:
-                self.last_sent = time.monotonic()
+                self.last_sent = (time.monotonic(), alert[2])
                 if self.waiting is alert:
                     self.waiting = None
 
