@@ -4,7 +4,7 @@
   "timezone": "Europe/London",
   "refresh": "",
   "time": {
-    "from": "2023-12-01T00:00:00.000Z",
+    "from": "now-1y",
     "to": "now"
   },
   "schemaVersion": 41,
