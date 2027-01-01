@@ -63,6 +63,9 @@ h3 { font-size: 16px; margin: 16px 0 4px; }
 .bars > div > div { display: flex; gap: 2px; align-items: center; padding-right: 92px; }
 .bars i { height: 20px; flex-shrink: 0; } .bars b { margin-left: 8px; white-space: nowrap; }
 @media (max-width: 560px) { .bars > div { grid-template-columns: 1fr; gap: 2px; } .tiles { grid-template-columns: 1fr 1fr; } .tiles b { font-size: 24px; } .tiles .panel { padding: 12px; } }
+.advice li { margin-bottom: 18px; } .advice div { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-right: 210px; font-size: 14px; }
+.advice i { height: 16px; flex-shrink: 0; background: var(--blue); } .advice b { white-space: nowrap; }
+@media (max-width: 560px) { .advice div { padding-right: 0; flex-wrap: wrap; } }
 .facts td { white-space: normal; }
 .facts td:first-child { width: 50%; }
 .facts th { padding-top: 14px; }
@@ -135,16 +138,18 @@ ol, ul { padding-left: 24px; }
 {% if steam %}
 <section class="panel" id="recommendations">
   <h2>Recommendations</h2>
-  <div class="bars">
-    {% for r in savings %}<div><span>{{ r.name }}</span><div><i style="width:{{ r.width|floatformat:"1u" }}%;background:var(--blue)"></i><b>{{ r.label }}</b></div></div>
-    {% endfor %}
-  </div>
-  <p class="quiet">Estimated saving a year, at {{ steam_days_a_year }} steam days.</p>
-  <ol>
-    <li><strong>Cover and insulate the feed tank.</strong> It is open, bare and held at 60 to 70°C. Cover the top first, leaving the vent and overflow clear.</li>
-    <li><strong>Keep each part warm for as little time as practical.</strong> The chief engineer would need to work out what the engines and pipes can take.</li>
-    <li><strong>Find out where the standing steam goes.</strong> Keeping everything hot takes about £{{ steam.warm_pounds|floatformat:0 }} an hour. Shutting off pipes, jackets and engines in turn, with a steam meter fitted, would show which matter most.</li>
-    {% if burner %}<li><strong>Check the burner's low-fire setting and flue losses.</strong> A lower setting would mean fewer starts.</li>{% endif %}
+  <p class="quiet">Bars show the estimated saving a year, at {{ steam_days_a_year }} steam days.</p>
+  <ol class="advice">
+    <li><strong>Cover and insulate the feed tank.</strong> It is open, bare and held at 60 to 70°C. Cover the top first, leaving the vent and overflow clear.
+      <div><i style="width:{{ savings.0.width|floatformat:"1u" }}%"></i><b>{{ savings.0.label }}</b></div></li>
+    <li><strong>Keep each part warm for as little time as practical.</strong> The chief engineer would need to work out what the engines and pipes can take.
+      <div><i style="width:{{ savings.1.width|floatformat:"1u" }}%"></i><b>{{ savings.1.label }} for half an hour less</b></div></li>
+    {% if burner %}<li><strong>Check the burner's low-fire setting.</strong> A lower setting would mean fewer starts.
+      <div><i style="width:{{ savings.2.width|floatformat:"1u" }}%"></i><b>{{ savings.2.label }} if it never cycled</b></div></li>
+    <li><strong>Have the flue losses measured.</strong> This would show whether the boiler can be made more efficient.
+      <div><i style="width:{{ savings.3.width|floatformat:"1u" }}%"></i><b>{{ savings.3.label }} for each point gained</b></div></li>{% endif %}
+    <li><strong>Find out where the standing steam goes.</strong> Keeping everything hot takes about £{{ steam.warm_pounds|floatformat:0 }} an hour. Shutting off pipes, jackets and engines in turn, with a steam meter fitted, would show which matter most.
+      <div><b>Saving not known until tested</b></div></li>
   </ol>
 </section>
 {% endif %}
@@ -154,8 +159,6 @@ ol, ul { padding-left: 24px; }
   <table class="facts">
     <tr><th scope="colgroup" colspan="3">Boiler, last 12 months</th></tr>
     <tr><td>All boiler days</td><td>£{{ year.boiler.pounds|floatformat:"0g" }}</td><td>{{ year.boiler.gas|floatformat:"0g" }} m³</td></tr>
-    <tr><td>Steam weekends ({{ year.counts.weekend }}), with warm-ups</td><td>£{{ year.weekend.pounds|floatformat:"0g" }}</td><td>{{ year.weekend.gas|floatformat:"0g" }} m³</td></tr>
-    {% if year.counts.event %}<tr><td>Separate hires and events ({{ year.counts.event }}), with warm-ups</td><td>£{{ year.event.pounds|floatformat:"0g" }}</td><td>{{ year.event.gas|floatformat:"0g" }} m³</td></tr>{% endif %}
     {% if year.counts.other %}<tr><td>Tests on their own ({{ year.counts.other }})</td><td>£{{ year.other.pounds|floatformat:"0g" }}</td><td>{{ year.other.gas|floatformat:"0g" }} m³</td></tr>{% endif %}
     {% if weekend or event %}<tr><th scope="colgroup" colspan="3">One operation, with its warm-up</th></tr>{% endif %}
     {% if weekend %}<tr><td>Typical steam weekend, two steam days</td><td>£{{ weekend.pounds|floatformat:0 }}</td><td>{{ weekend.gas|floatformat:"0g" }} m³, from {{ weekend.count }}</td></tr>{% endif %}

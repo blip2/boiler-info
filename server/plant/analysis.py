@@ -321,10 +321,11 @@ def build(temperatures):
         result["boulton_watt"] = {"hour": hour, "hours": float(ran.median()), "day": hour * float(ran.median())} if len(ran) else None
         engine = steam_data["cornish"]["engines"]["Bull"]
         result["bull_metered"] = engine["warming"] * engine["warm_hours"] + engine["running"] * RUN
-        rows = [("Cover and insulate the feed tank", result["tank_year"], ""), ("Everything warm for half an hour less", result["half_hour_year"], "")]
+        # In the order of the page's recommendations
+        rows = [(result["tank_year"], ""), (result["half_hour_year"], "")]
         if result["burner"]:
             b = result["burner"]
-            rows += [("Burner: no cycling", b["year_high"], f"£{b['year_low']:.0f} to £{b['year_high']:.0f}"), ("Burner: each point of efficiency", result["efficiency_point"], "")]
-        most = max(value for _, value, _ in rows)
-        result["savings"] = [{"name": n, "width": 100 * v / most, "label": label or f"£{v:.0f}"} for n, v, label in rows]
+            rows += [(b["year_high"], f"£{b['year_low']:.0f} to £{b['year_high']:.0f}"), (result["efficiency_point"], "")]
+        most = max(value for value, _ in rows)
+        result["savings"] = [{"width": 100 * v / most, "label": label or f"£{v:.0f}"} for v, label in rows]
     return result
