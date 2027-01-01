@@ -19,8 +19,8 @@ class LockoutAlert:
     A lockout inside that gap is sent when the gap ends. If there are several, only the newest is sent.
     """
 
-    def __init__(self, url):
-        self.url = url
+    def __init__(self, url, token=None):
+        self.url, self.token = url, token
         self.locked = None  # unknown, so a lockout already on at startup sends nothing
         self.waiting = None  # (monotonic time of the lockout, message)
         self.last_sent = None
@@ -36,11 +36,10 @@ class LockoutAlert:
         self.locked = locked
 
     def send(self, message):
-        request = urllib.request.Request(
-            self.url,
-            data=message.encode(),
-            headers={"Title": "Boiler lockout", "Priority": "high", "Tags": "warning"},
-        )
+        headers = {"Title": "Boiler lockout", "Priority": "high", "Tags": "warning"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = urllib.request.Request(self.url, data=message.encode(), headers=headers)
         with urllib.request.urlopen(request, timeout=10):
             pass
 

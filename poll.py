@@ -89,7 +89,7 @@ outbox.start()
 # Lockout alerts are sent from here, not the server, so they don't depend on it. See lockout.py.
 alert = None
 if os.environ.get("NTFY_URL"):
-    alert = LockoutAlert(os.environ["NTFY_URL"])
+    alert = LockoutAlert(os.environ["NTFY_URL"], os.environ.get("NTFY_TOKEN"))
     alert.start()
 else:
     print("NTFY_URL is not set, so lockout alerts are off")

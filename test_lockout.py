@@ -14,6 +14,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
         if self.server.status == 200:
             self.server.got.append((time.monotonic(), self.headers["Title"], body))
+            self.server.auth = self.headers["Authorization"]
         self.send_response(self.server.status)
         self.end_headers()
 
@@ -50,6 +51,12 @@ class LockoutTests(unittest.TestCase):
         self.assertEqual(len(self.server.got), 1)
         self.assertEqual(self.server.got[0][1], "Boiler lockout")
         self.assertIn("6.9 bar", self.server.got[0][2])
+
+    def test_token_is_sent_only_if_set(self):
+        self.alert.send("x")
+        self.assertIsNone(self.server.auth)
+        lockout.LockoutAlert(self.alert.url, "tk_test").send("x")
+        self.assertEqual(self.server.auth, "Bearer tk_test")
 
     def test_nothing_if_already_locked_at_startup(self):
         self.feed(True, True, False)

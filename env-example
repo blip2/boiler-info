@@ -6,3 +6,5 @@ INGEST_TOKEN=changeme
 
 # Boiler lockout alerts. Leave empty to turn off.
 NTFY_URL=https://ntfy.blip2.net/lmws
+# Access token for an ntfy user that can write to the topic. Leave empty if it needs no login.
+NTFY_TOKEN=

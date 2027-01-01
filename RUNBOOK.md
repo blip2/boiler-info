@@ -147,6 +147,7 @@ Before pulling, while the old containers are still running:
 Add this to `.env`, which turns on the lockout alerts:
 
     NTFY_URL=https://ntfy.blip2.net/lmws
+    NTFY_TOKEN=token from `ntfy token add boiler-pi` on the ntfy server
 
 Then:
 
