@@ -375,6 +375,8 @@ GUIDE = """Submit one JSON object for each operating day (usually the front and 
   each box is 30 minutes, but shading often starts or stops part way through a box: give times to the nearest 5 minutes.
   The page is often photographed at an angle, so follow the ruled lines from the engine's name to its row. A gap is a
   new run. Use kind "test" where a test run is noted.
+- "Hall engines" are Waddon, Triple, Easton & Amos and Dancers End. Older forms have no grid, so take runs from the log.
+- "Makeup water" on older forms is the softened water meter.
 - Log: one entry for each event, splitting lines that hold several. "All stop" is a log entry. Write burner on and off
   times as entries too. Put pressure on the boiler in boiler_psi and on the line in line_psi.
 - treatment_70ml and treatment_1000ml are the tally marks. A blank box is null.
