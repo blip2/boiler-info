@@ -138,7 +138,7 @@ def list_drafts(request):
             "sheet_id": s.pk, "date": s.date, "scan_id": s.scan_id, "pages": s.pages, "contents": s.contents,
             "changed_by_a_person": s.edited_at is not None, "to_check": check(s), "review_at": link(request, s),
         }
-        for s in Sheet.objects.filter(status=Sheet.Status.DRAFT)[:50]
+        for s in Sheet.objects.filter(status=Sheet.Status.DRAFT)
     ])]
 
 

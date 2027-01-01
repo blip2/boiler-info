@@ -89,6 +89,12 @@ class PageTests(Base, TestCase):
         self.client.post(f"/ops/scans/{scan.pk}/delete/")
         self.assertFalse(Scan.objects.exists())
 
+    def test_every_unread_scan_is_listed(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        self.assertEqual(len(self.client.get("/ops/").context["scans"]), 60)
+
     def test_bad_uploads(self):
         for name, data in [("a.pdf", b"%PDF-1.4 broken"), ("a.jpg", b"<script>"), ("a.svg", b"<svg/>")]:
             self.assertContains(self.upload(name, data), "class=\"message error\"")
@@ -230,6 +236,14 @@ class MCPTests(Base, TransactionTestCase):
         # Once a person has changed it, Claude can't.
         Sheet.objects.update(edited_at=timezone.now())
         self.assertIn("changed by a person", self.call("submit_draft", contents=CONTENTS, replaces=first)[1])
+
+    def test_long_lists_are_complete(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        Sheet.objects.bulk_create(Sheet(date="2026-10-24", contents=CONTENTS) for _ in range(60))
+        for name in ("list_scans", "list_drafts"):
+            self.assertEqual(len(json.loads(self.call(name)[1])), 60)
 
     def test_queries_see_only_public_data(self):
         with mock.patch.dict(os.environ, GRAFANA_DB_PASSWORD="test"):
