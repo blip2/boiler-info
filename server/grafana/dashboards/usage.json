@@ -499,7 +499,7 @@
       "gridPos": {
         "x": 0,
         "y": 15,
-        "w": 24,
+        "w": 15,
         "h": 9
       },
       "targets": [
@@ -586,9 +586,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 0,
-        "y": 24,
-        "w": 12,
+        "x": 15,
+        "y": 15,
+        "w": 9,
         "h": 9
       },
       "targets": [
@@ -653,15 +653,15 @@
     {
       "id": 10,
       "type": "barchart",
-      "title": "Gas used between operating days",
+      "title": "Gas used by the boiler and between operating days",
       "datasource": {
         "type": "postgres",
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 24,
-        "w": 12,
+        "w": 19,
         "h": 9
       },
       "targets": [
@@ -674,7 +674,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT to_char(date_trunc('month', date), 'Mon YY') AS \"Month\", sum(other_gas_m3) AS \"Heating and kitchen\" FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) GROUP BY date_trunc('month', date) ORDER BY date_trunc('month', date)"
+          "rawSql": "WITH days AS MATERIALIZED (SELECT date, gas_m3, other_gas_m3, lag(date) OVER (ORDER BY date) AS before FROM public_data.daily_use WHERE gas_m3 IS NOT NULL), used AS (SELECT date, gas_m3 AS boiler, NULL::float8 AS other FROM days UNION ALL SELECT d::date, NULL, other_gas_m3 / (date - before) FROM days, generate_series(before + 1, date, interval '1 day') d WHERE other_gas_m3 IS NOT NULL) SELECT to_char(date_trunc('month', date), 'Mon YY') AS \"Month\", sum(boiler) AS \"Boiler\", sum(other) AS \"Between operating days\" FROM used WHERE $__timeFilter(date::timestamp) GROUP BY date_trunc('month', date) ORDER BY date_trunc('month', date)"
         }
       ],
       "fieldConfig": {
@@ -691,7 +691,22 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Heating and kitchen"
+              "options": "Boiler"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Between operating days"
             },
             "properties": [
               {
@@ -712,7 +727,7 @@
         "barWidth": 0.7,
         "groupWidth": 0.8,
         "legend": {
-          "showLegend": false,
+          "showLegend": true,
           "displayMode": "list",
           "placement": "bottom"
         },
@@ -722,10 +737,153 @@
         "xTickLabelSpacing": 70,
         "xField": "Month"
       },
-      "description": "Heating and kitchen gas, from one operating day to the next. It is counted in the month of the later day, and is not affected by the type of day."
+      "description": "Boiler is all gas on operating days, with any heating and kitchen use while it was running. Between operating days is heating and kitchen: one meter reading to the next, spread evenly over the days in between, so the months are estimates. Gas since the last operating day is not known until the next one. The boiler running on a day that is not recorded counts as between. Always shows every type of day."
     },
     {
       "id": 11,
+      "type": "stat",
+      "title": "Boiler gas",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 24,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH days AS MATERIALIZED (SELECT date, gas_m3, other_gas_m3, lag(date) OVER (ORDER BY date) AS before FROM public_data.daily_use WHERE gas_m3 IS NOT NULL), used AS (SELECT date, gas_m3 AS boiler, NULL::float8 AS other FROM days UNION ALL SELECT d::date, NULL, other_gas_m3 / (date - before) FROM days, generate_series(before + 1, date, interval '1 day') d WHERE other_gas_m3 IS NOT NULL) SELECT sum(boiler) AS value FROM used WHERE $__timeFilter(date::timestamp)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m3",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "All gas on operating days, of every type."
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Between days",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 27,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH days AS MATERIALIZED (SELECT date, gas_m3, other_gas_m3, lag(date) OVER (ORDER BY date) AS before FROM public_data.daily_use WHERE gas_m3 IS NOT NULL), used AS (SELECT date, gas_m3 AS boiler, NULL::float8 AS other FROM days UNION ALL SELECT d::date, NULL, other_gas_m3 / (date - before) FROM days, generate_series(before + 1, date, interval '1 day') d WHERE other_gas_m3 IS NOT NULL) SELECT sum(other) AS value FROM used WHERE $__timeFilter(date::timestamp)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m3",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "Heating and kitchen."
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Boiler share",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 30,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH days AS MATERIALIZED (SELECT date, gas_m3, other_gas_m3, lag(date) OVER (ORDER BY date) AS before FROM public_data.daily_use WHERE gas_m3 IS NOT NULL), used AS (SELECT date, gas_m3 AS boiler, NULL::float8 AS other FROM days UNION ALL SELECT d::date, NULL, other_gas_m3 / (date - before) FROM days, generate_series(before + 1, date, interval '1 day') d WHERE other_gas_m3 IS NOT NULL) SELECT 100 * sum(boiler) / nullif(sum(boiler) + coalesce(sum(other), 0), 0) AS value FROM used WHERE $__timeFilter(date::timestamp)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 14,
       "type": "table",
       "title": "Operating days",
       "datasource": {

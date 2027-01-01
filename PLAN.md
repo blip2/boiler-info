@@ -138,7 +138,7 @@ The paper sheets remain the formal record. This database is a working copy.
 |---|---|
 | Live boiler | Boiler Data |
 | Operating day, or several days together: pressure, burner, pump and engine periods, with a list of days to choose from | New. The log is private, so it is on the review page and in the admin instead |
-| Usage and cost: date range picker, cost of each day coloured by type, gas per burner hour, and totals | Looker Studio report and the Usage tab |
+| Usage and cost: date range picker, cost of each day coloured by type, gas used by the boiler against gas used between operating days, gas per burner hour, and totals | Looker Studio report and the Usage tab |
 | Engines: hours and runs | New. Estimated steam can be added from the November 2025 metering |
 | Boiler Controls Debugging: the last hour in full detail | Existing equivalents |
 
