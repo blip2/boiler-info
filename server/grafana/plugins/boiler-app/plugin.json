@@ -54,6 +54,13 @@
     },
     {
       "type": "page",
+      "name": "Lockouts",
+      "path": "/d/boiler-lockouts",
+      "role": "Viewer",
+      "addToNav": true
+    },
+    {
+      "type": "page",
       "name": "Boiler Controls Debugging",
       "path": "/d/boiler-debug",
       "role": "Viewer",
