@@ -113,7 +113,8 @@ Claude can then look at uploaded scans, submit drafts and query the public data.
 connect, because the server accepts no other client. To disconnect it, delete its access and refresh tokens in the admin site.
 
 If it won't connect, check that <https://boiler.blip2.net/.well-known/oauth-protected-resource/ops/mcp> shows JSON. If not, the
-`/.well-known/oauth-` line is missing from Apache.
+`/.well-known/oauth-` line is missing from Apache. If Claude reports an invalid `client_id`, `docker compose logs app`
+has the reason on a line starting with "CIMD". Wait a minute after a failure before trying again.
 
 ## 8. Add paper sheets
 

@@ -245,7 +245,7 @@ class MCPTests(Base, TransactionTestCase):
 class SignInTests(Base, TestCase):
     """Claude's sign-in, with its identity document supplied here instead of fetched from claude.ai."""
 
-    client_id = "https://claude.ai/oauth/mcp-client-metadata"
+    client_id = "https://claude.ai/oauth/mcp-oauth-client-metadata"
     back = "https://claude.ai/api/mcp/auth_callback"
 
     def ask(self, client_id):
@@ -267,9 +267,11 @@ class SignInTests(Base, TestCase):
         self.assertIn("none", server["token_endpoint_auth_methods_supported"])
         self.assertNotIn("registration_endpoint", server)
 
+        # As published on 1 January 2027.
         document = {
-            "client_id": self.client_id, "client_name": "Claude", "redirect_uris": [self.back],
-            "grant_types": ["authorization_code", "refresh_token"], "token_endpoint_auth_method": "none",
+            "client_id": self.client_id, "client_name": "Claude", "client_uri": "https://claude.ai",
+            "redirect_uris": [self.back], "response_types": ["code"], "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
         }
         self.client.force_login(self.user)
         with mock.patch("oauth2_provider.cimd.SafeMetadataFetcher.fetch", return_value=(document, 3600)) as fetch:

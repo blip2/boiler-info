@@ -98,6 +98,7 @@ OAUTH2_PROVIDER = {
     "CIMD_ENABLED": True,
     "CIMD_REGISTRATION_PERMISSION_CLASSES": ["oauth2_provider.cimd.HostAllowlistCIMDPermission"],
     "CIMD_ALLOWED_HOSTS": ["claude.ai"],
+    "CIMD_METADATA_FETCHER": "plant.oauth.MetadataFetcher",
     "OAUTH2_TOKEN_ENDPOINT_AUTH_METHODS_SUPPORTED": ["none"],
     "OAUTH2_GRANT_TYPES_SUPPORTED": ["authorization_code", "refresh_token"],
     "OAUTH2_RESPONSE_TYPES_SUPPORTED": ["code"],
@@ -112,6 +113,14 @@ OAUTH2_PROVIDER = {
     "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
     "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
     "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,
+}
+
+# Say why a sign-in from Claude was refused, in `docker compose logs app`.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"oauth2_provider": {"handlers": ["console"], "level": "INFO"}},
 }
 
 # The Pi sends batches of up to 1,000 readings.
