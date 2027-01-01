@@ -1,6 +1,7 @@
 # Moving the boiler data to the server
 
-Covers stages 1 to 5 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
+Covers stages 1 to 5 of [PLAN.md](PLAN.md), and removing InfluxDB and Grafana from the Pi. Steps 1 to 9 are done. They describe the
+Pi as it was before step 10.
 
 ## 1. Back up InfluxDB
 
@@ -83,8 +84,7 @@ In the Pi's `.env`:
     docker compose up -d --build poll
     docker compose logs -f poll
 
-"Can't send readings" means it is queueing and will retry. The Pi still writes to InfluxDB as before. To go
-back, empty `INGEST_URL` and run `docker compose up -d poll`.
+"Can't send readings" means it is queueing and will retry. Until step 10 the Pi also writes to InfluxDB.
 
 Readings taken between the backup and this step are only in InfluxDB. Repeat steps 1 and 4 to fill the gap.
 
@@ -135,6 +135,25 @@ old target. Links to individual old dashboards will stop working.
 
 Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
 export the JSON and replace the file. Add a new one to `server/grafana/plugins/boiler-app/plugin.json` to show it in the sidebar. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
+
+## 10. Remove InfluxDB and Grafana from the Pi
+
+Before pulling, while the old containers are still running:
+
+1. Make sure a final InfluxDB backup is stored off the Pi (step 1).
+2. Check the old Grafana for alert rules: `./export-grafana.py` saves them in `grafana-config/alerting/`. The server's Grafana has
+   no alerts set up, so any ntfy alerts stop at this step.
+
+Then:
+
+    git pull
+    docker compose up -d --build --remove-orphans
+    docker compose logs -f poll
+
+`--remove-orphans` removes the old `influxdb`, `grafana` and `grafana-ntfy` containers. Check that new readings reach the live
+dashboard, then delete the `DOCKER_INFLUXDB_*` lines from `.env`.
+
+The old data stays in `influxdb/` and `grafana/`. Delete those folders by hand once the final backup has been tested.
 
 ## Daily tasks
 
