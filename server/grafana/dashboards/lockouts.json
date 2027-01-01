@@ -1,0 +1,241 @@
+{
+  "uid": "boiler-lockouts",
+  "title": "Lockouts",
+  "timezone": "Europe/London",
+  "refresh": "",
+  "time": {
+    "from": "now-5y",
+    "to": "now"
+  },
+  "schemaVersion": 41,
+  "tags": [
+    "boiler"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Dashboards",
+      "tags": [
+        "boiler"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": false
+    },
+    {
+      "type": "link",
+      "title": "Enter data",
+      "url": "/ops/",
+      "icon": "external link"
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Lockouts that stopped the boiler",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (SELECT ts, value, lag(value) OVER w AS prev, lag(ts) OVER w AS prev_ts FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'lockout' WINDOW w AS (ORDER BY ts)), c AS (SELECT ts, value, prev, lead(ts) OVER w AS cleared, lead(prev_ts) OVER w AS last_on FROM r WHERE value IS DISTINCT FROM prev WINDOW w AS (ORDER BY ts)), l AS (SELECT ts, CASE WHEN cleared - last_on < interval '5 minutes' THEN extract(epoch FROM cleared - ts)::float8 END AS lasted, EXISTS (SELECT 1 FROM public_data.state s WHERE s.asset = 'Beel boiler' AND s.key = 'burner' AND s.\"on\" AND s.ts <= c.ts AND s.ts > c.ts - interval '2 minutes' AND coalesce(s.until, s.ts) >= c.ts - interval '5 seconds') AS burner FROM c WHERE value = 1 AND prev = 0 AND $__timeFilter(ts)) SELECT count(*) FROM l WHERE burner"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "The burner was on in the 5 seconds before. These are the ones that send a high priority alert."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "All lockouts",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (SELECT ts, value, lag(value) OVER w AS prev, lag(ts) OVER w AS prev_ts FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'lockout' WINDOW w AS (ORDER BY ts)), c AS (SELECT ts, value, prev, lead(ts) OVER w AS cleared, lead(prev_ts) OVER w AS last_on FROM r WHERE value IS DISTINCT FROM prev WINDOW w AS (ORDER BY ts)), l AS (SELECT ts, CASE WHEN cleared - last_on < interval '5 minutes' THEN extract(epoch FROM cleared - ts)::float8 END AS lasted, EXISTS (SELECT 1 FROM public_data.state s WHERE s.asset = 'Beel boiler' AND s.key = 'burner' AND s.\"on\" AND s.ts <= c.ts AND s.ts > c.ts - interval '2 minutes' AND coalesce(s.until, s.ts) >= c.ts - interval '5 seconds') AS burner FROM c WHERE value = 1 AND prev = 0 AND $__timeFilter(ts)) SELECT count(*) FROM l"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none"
+      },
+      "description": "Includes normal ones when starting, testing and shutting down."
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Lockouts that stopped the boiler",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 20
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH r AS (SELECT ts, value, lag(value) OVER w AS prev, lag(ts) OVER w AS prev_ts FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'lockout' WINDOW w AS (ORDER BY ts)), c AS (SELECT ts, value, prev, lead(ts) OVER w AS cleared, lead(prev_ts) OVER w AS last_on FROM r WHERE value IS DISTINCT FROM prev WINDOW w AS (ORDER BY ts)), l AS (SELECT ts, CASE WHEN cleared - last_on < interval '5 minutes' THEN extract(epoch FROM cleared - ts)::float8 END AS lasted, EXISTS (SELECT 1 FROM public_data.state s WHERE s.asset = 'Beel boiler' AND s.key = 'burner' AND s.\"on\" AND s.ts <= c.ts AND s.ts > c.ts - interval '2 minutes' AND coalesce(s.until, s.ts) >= c.ts - interval '5 seconds') AS burner FROM c WHERE value = 1 AND prev = 0 AND $__timeFilter(ts)) SELECT l.ts AS \"Lockout\", l.lasted AS \"Lasted\", p.value AS \"Pressure\", (extract(epoch FROM l.ts - interval '30 minutes') * 1000)::bigint AS \"from\", (extract(epoch FROM l.ts + interval '30 minutes') * 1000)::bigint AS \"to\" FROM l LEFT JOIN LATERAL (SELECT value FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'pressure' AND ts <= l.ts AND ts > l.ts - interval '2 minutes' ORDER BY ts DESC LIMIT 1) p ON true WHERE l.burner ORDER BY 1 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lockout"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:ddd D MMM YYYY HH:mm:ss"
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this time",
+                    "url": "/d/boiler-day?from=${__data.fields.from}&to=${__data.fields.to}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lasted"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pressure"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "pressurebar"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "from"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "to"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true
+      },
+      "description": "The burner was on in the 5 seconds before, or at the last reading where readings were further apart. Lockouts from before the alerts were set up are included, as are any the 3-minute limit held back. \"Lasted\" is blank if the readings stopped before it cleared. Choose a lockout to see the half hour either side."
+    }
+  ]
+}
