@@ -33,7 +33,7 @@
 </section>
 
 <section>
-  <h2>Scans</h2>
+  <h2>Scans to read</h2>
   <form method="post" action="{% url 'upload' %}" enctype="multipart/form-data" class="upload">
     {% csrf_token %}
     <label>PDF or photos <input type="file" name="files" multiple required accept="application/pdf,image/jpeg,image/png,image/webp"></label>
@@ -47,7 +47,7 @@
       <td>{{ s.page_count }}</td><td>{{ s.unread_pages|length }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  {% endif %}
+  {% else %}<p class="empty">Every page of every scan has been read.</p>{% endif %}
 </section>
 
 {% if approved %}

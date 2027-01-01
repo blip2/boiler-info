@@ -97,6 +97,13 @@ class PageTests(Base, TestCase):
         )
         self.assertEqual(len(self.client.get("/ops/").context["scans"]), 60)
 
+    def test_scans_leave_the_list_once_every_page_is_read(self):
+        scan = Scan.objects.create(name="October", file="x.pdf", page_count=2, uploaded_by=self.user)
+        Sheet.objects.create(date="2026-10-24", contents=CONTENTS, scan=scan, pages=[1])
+        self.assertEqual(self.client.get("/ops/").context["scans"], [scan])
+        Sheet.objects.create(date="2026-10-23", contents=CONTENTS, scan=scan, pages=[2])
+        self.assertContains(self.client.get("/ops/"), "Every page of every scan has been read.")
+
     def test_days_without_a_sheet(self):
         def missing():
             return [(str(d["date"]), round(d["burner"], 2)) for d in self.client.get("/ops/").context["missing"]]
