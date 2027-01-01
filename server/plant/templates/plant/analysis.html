@@ -318,16 +318,27 @@ ol, ul { padding-left: 24px; }
 <details class="panel">
   <summary>Caveats on data accuracy</summary>
   <ul>
-    <li><strong>Estimates:</strong> typically out by {{ model.typical_error|floatformat:0 }} m³ for a single day. An engine-hour is likely {{ per_engine_hour.low|floatformat:0 }} to {{ per_engine_hour.high|floatformat:0 }} m³, and an hour longer {{ per_hour_open.low|floatformat:0 }} to {{ per_hour_open.high|floatformat:0 }} m³.</li>
-    <li><strong>Gas meter:</strong> it also supplies the heating and the café kitchen.</li>
+    <li><strong>Daily estimate:</strong> it explains {{ model.explained|floatformat:0 }}% of the difference between days and is typically out by {{ model.typical_error|floatformat:0 }} m³ for a single day.
+    Likely ranges (95%) are {{ per_engine_hour.low|floatformat:0 }} to {{ per_engine_hour.high|floatformat:0 }} m³ for an engine-hour and {{ per_hour_open.low|floatformat:0 }} to {{ per_hour_open.high|floatformat:0 }} m³ for an hour longer.</li>
+    {% if within %}<li><strong>Second method:</strong> burner time in each half hour of {{ within_days }} steam days gives {{ within.value|floatformat:0 }} m³ for an engine-hour ({{ within.low|floatformat:0 }} to {{ within.high|floatformat:0 }}).</li>{% endif %}
+    <li><strong>Fixed use and length of day:</strong> the split between them is rough, as no day on record has steam up and no engines running.</li>
+    <li><strong>Individual engines:</strong> the daily records can't tell them apart, because they follow nearly the same timetable each day.</li>
+    <li><strong>Gas meter:</strong> it also supplies the heating and the café kitchen, so some of the effect of cold weather is the heating.</li>
+    {% if steam %}<li><strong>Steam figures:</strong> they come from two days. Bull and the 90 Inch were each measured for one short run.</li>
+    <li><strong>Boulton &amp; Watt:</strong> its cost is from one 45-minute run on the steam meter, and leaves out its warming, which was not measured apart from the hall engines. Too few days ran without it for the daily records to check this.</li>
+    <li><strong>Steam for the pipes:</strong> this is the weakest figure, and it probably includes some jackets and engine warming. The meter showed {{ steam.parts.pipes|floatformat:0 }} kg/h over 8 minutes on the 29th, but {{ steam.phases.shut.rate|floatformat:0 }} over 3 minutes on the 28th. Any feed tank heating at the time is included, and the records don't say when it was on.</li>
+    <li><strong>Initial warming:</strong> engines and pipes take extra steam for some time after they first look hot, so some of it may be counted as system losses.</li>
+    <li><strong>Feed tank:</strong> its losses are calculated from its size and temperature, for {{ steaming_hours }} hours on each of {{ steam_days_a_year }} steam days a year. Overnight cooling is extra: a full hot tank holds about £{{ steam.losses.kept_pounds|floatformat:0 }} of heat.</li>{% endif %}
+    {% if steam %}<li><strong>Check against water:</strong> on the 28th the boiler took in 3,959 kg before blowdown, and the meter showed {{ steam.days.0.total|floatformat:"0g" }} kg of steam.</li>
+    <li><strong>Check against engine strokes:</strong> the flow pulses at 5.3 a minute for Boulton &amp; Watt, 4.9 for Bull and 4.3 for the 90 Inch, so the meter was following the engines.</li>
+    <li><strong>Check between hall engines:</strong> going from three running to four added {{ steam.fourth|floatformat:0 }} kg/h, against an average of {{ steam.parts.hall_engine|floatformat:0 }} for each engine.</li>
+    <li><strong>Check against daily records:</strong> a hall engine that is already warm took steam worth {{ steam.extra_gas|floatformat:0 }} m³ of gas an hour, close to the {{ per_engine_hour.value|floatformat:0 }} m³ estimated from the daily records.</li>{% endif %}
+    {% if burner %}<li><strong>Burner:</strong> its lowest output is worked out from steam flow and boiler pressure, not read from its data plate. Full input is taken from the boiler's rating at 80% efficiency. The air flow is calculated from the boiler's rating.</li>{% endif %}
     {% if bull %}<li><strong>Bull:</strong> only {{ bull.without_steam }} of the {{ bull.without }} days without it were ordinary steam days.</li>{% endif %}
-    {% if steam %}<li><strong>Steam figures:</strong> they come from two days. Boulton &amp; Watt, Bull and the 90 Inch were each measured for one short run. Boulton &amp; Watt's cost leaves out its warming.</li>
-    <li><strong>System losses:</strong> pipes, jackets and engines can't be told apart, and some initial warming is probably included.</li>
-    <li><strong>Feed tank:</strong> its losses are calculated from its size and temperature, not measured.</li>{% endif %}
     {% if burner %}<li><strong>Low fire:</strong> worked out from steam flow, pressure and gas use, not read from the burner. Timing the gas meter on low fire would confirm it: about {{ burner.low_rate|floatformat:0 }} m³ an hour is {{ burner.low_fire.value|floatformat:0 }}%.</li>{% endif %}
     {% if missing %}<li><strong>Missing engine times:</strong> {{ missing|length }} running day{{ missing|pluralize }} could not be used: {% for d in missing %}{{ d|date:"j M Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</li>{% endif %}
   </ul>
-  <p class="quiet">Rebuilt each night; last built {{ built|date:"j F Y, H:i" }}.
+  <p class="quiet">Warm-ups, tests and inspections are left out of the daily estimate. Rebuilt each night from the boiler records; last built {{ built|date:"j F Y, H:i" }}.
   Temperatures by <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0).</p>
 </details>
 
@@ -335,12 +346,15 @@ ol, ul { padding-left: 24px; }
 <details class="panel">
   <summary>Improving the data</summary>
   <ol>
-    <li><strong>Steam meter:</strong> keep one running, and check it against the feed water each day.</li>
-    <li><strong>Separate the losses:</strong> shut off engines, jackets and feed tank heating in turn, for 30 minutes each.</li>
+    <li><strong>Steam meter:</strong> keep one running, and check its total against the feed water each day. On 21 to 23 November 2025 it read a sixth of the water used, or less.</li>
+    <li><strong>Pipes alone:</strong> with the crown valve open, shut off every engine and the feed tank heating for 30 minutes. Do it with the 90 Inch's pipe shut off, then open.</li>
     <li><strong>Combustion test:</strong> record flue temperature, oxygen and gas rate at low and high fire.</li>
-    <li><strong>Steam times:</strong> log when steam goes on and off at each engine and the feed tank.</li>
-    <li><strong>Gas through the day:</strong> fit a pulse reader to the gas meter, and ideally a separate meter for the boiler.</li>
-    {% if missing %}<li><strong>Engine times:</strong> enter those for the {{ missing|length }} missing day{{ missing|pluralize }}.</li>{% endif %}
+    <li><strong>Steam times:</strong> log when steam goes on and off at each engine and at the feed tank, not only when engines run.</li>
+    <li><strong>Gas through the day:</strong> fit a pulse reader to the gas meter, or read it each hour. A separate boiler meter would take out the heating and café.</li>
+    <li><strong>Steam traps:</strong> note where each one discharges, and weigh what it passes over a set time. The water is scalding, so this is for the boiler crew.</li>
+    <li><strong>Test runs:</strong> run one engine alone for 30 minutes with the others shut off, and repeat Bull and the 90 Inch.</li>
+    <li><strong>Blowdown:</strong> read the feed water before and after it. It is often 500 to 1,700 litres, and can't otherwise be told from steam.</li>
+    {% if missing %}<li><strong>Engine times:</strong> enter those for the {{ missing|length }} missing day{{ missing|pluralize }} listed above.</li>{% endif %}
   </ol>
 </details>
 {% endif %}
