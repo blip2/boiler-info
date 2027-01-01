@@ -199,7 +199,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT sum(feed_m3) AS value FROM public_data.daily_use WHERE date BETWEEN (($__timeFrom()::timestamptz - interval '4 hours') AT TIME ZONE 'Europe/London')::date AND (($__timeTo()::timestamptz - interval '4 hours 1 second') AT TIME ZONE 'Europe/London')::date"
+          "rawSql": "SELECT sum(feed_steamed_m3) AS value FROM public_data.daily_use WHERE date BETWEEN (($__timeFrom()::timestamptz - interval '4 hours') AT TIME ZONE 'Europe/London')::date AND (($__timeTo()::timestamptz - interval '4 hours 1 second') AT TIME ZONE 'Europe/London')::date"
         }
       ],
       "fieldConfig": {
@@ -220,7 +220,8 @@
           ]
         },
         "graphMode": "none"
-      }
+      },
+      "description": "Leaves out water circulated while warming up. Blank if the amount circulated is not known."
     },
     {
       "id": 5,
@@ -484,7 +485,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1) SELECT u.date::timestamp AS \"Day\", event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", electricity_kwh AS \"Electricity\", feed_m3 AS \"Feed water\", b.hours AS \"Burner\", e.hours AS \"Engine hours\" FROM public_data.daily_use u LEFT JOIN burner b USING (date) LEFT JOIN (SELECT date, sum(hours) AS hours FROM public_data.engine_run GROUP BY 1) e USING (date) WHERE u.date BETWEEN (($__timeFrom()::timestamptz - interval '4 hours') AT TIME ZONE 'Europe/London')::date AND (($__timeTo()::timestamptz - interval '4 hours 1 second') AT TIME ZONE 'Europe/London')::date ORDER BY 1"
+          "rawSql": "WITH burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1) SELECT u.date::timestamp AS \"Day\", event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", electricity_kwh AS \"Electricity\", feed_steamed_m3 AS \"Feed water\", b.hours AS \"Burner\", e.hours AS \"Engine hours\" FROM public_data.daily_use u LEFT JOIN burner b USING (date) LEFT JOIN (SELECT date, sum(hours) AS hours FROM public_data.engine_run GROUP BY 1) e USING (date) WHERE u.date BETWEEN (($__timeFrom()::timestamptz - interval '4 hours') AT TIME ZONE 'Europe/London')::date AND (($__timeTo()::timestamptz - interval '4 hours 1 second') AT TIME ZONE 'Europe/London')::date ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -611,7 +612,8 @@
       "options": {
         "showHeader": true,
         "cellHeight": "sm"
-      }
+      },
+      "description": "Feed water leaves out water circulated while warming up, and is blank if that amount is not known."
     },
     {
       "id": 9,

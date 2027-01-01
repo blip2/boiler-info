@@ -90,7 +90,8 @@ and 16:30, and the readings are marked as estimated. Handwritten electricity rea
 days when the Pi has none.
 
 Usage, cost and efficiency are calculated in views and never typed in. Circulating water is separated from
-steaming feed: a warm-up can put 30-70 m³ through the feed meter without making steam.
+steaming feed: a warm-up can put 30-70 m³ through the feed meter without making steam. Dashboards show only
+the steaming feed (`feed_steamed_m3`), and leave it blank when the amount circulated is not known.
 
 ## Getting sheets in
 

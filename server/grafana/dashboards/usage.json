@@ -344,7 +344,7 @@
         },
         "graphMode": "none"
       },
-      "description": "Leaves out water circulated while warming up."
+      "description": "Leaves out water circulated while warming up, and days when the amount circulated is not known."
     },
     {
       "id": 7,
@@ -913,7 +913,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1), days AS MATERIALIZED (SELECT * FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)) SELECT u.date::timestamp AS \"Day\", u.event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", gas_m3 / nullif(b.hours, 0) AS \"Gas per burner hour\", b.hours AS \"Burner\", electricity_kwh AS \"Electricity\", electricity_cost AS \"Electricity cost\", feed_m3 AS \"Feed water\", softened_m3 AS \"Softened water\", treatment_ml AS \"Treatment\", (extract(epoch FROM (u.date + time '06:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"from\", (extract(epoch FROM (u.date + time '20:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"to\" FROM days u LEFT JOIN burner b ON b.date = u.date ORDER BY 1 DESC"
+          "rawSql": "WITH burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1), days AS MATERIALIZED (SELECT * FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type)) SELECT u.date::timestamp AS \"Day\", u.event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", gas_m3 / nullif(b.hours, 0) AS \"Gas per burner hour\", b.hours AS \"Burner\", electricity_kwh AS \"Electricity\", electricity_cost AS \"Electricity cost\", feed_steamed_m3 AS \"Feed water\", softened_m3 AS \"Softened water\", treatment_ml AS \"Treatment\", (extract(epoch FROM (u.date + time '06:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"from\", (extract(epoch FROM (u.date + time '20:00') AT TIME ZONE 'Europe/London') * 1000)::bigint AS \"to\" FROM days u LEFT JOIN burner b ON b.date = u.date ORDER BY 1 DESC"
         }
       ],
       "fieldConfig": {

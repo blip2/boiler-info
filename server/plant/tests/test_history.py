@@ -201,6 +201,15 @@ class SheetTests(TestCase):
         self.assertAlmostEqual(total, 55.875)
         self.assertAlmostEqual(steamed, 0)
 
+    def test_feed_water_is_unknown_when_circulating_was_not_noted(self):
+        for event_type, used, steamed in (("Warm up", 30, None), ("Hire event", 21, None), ("Hire event", 9, 9)):
+            with self.subTest(event_type=event_type, used=used):
+                OperatingDay.objects.all().delete()
+                Sheet.objects.all().delete()
+                Reading.objects.all().delete()
+                approve(submit(self.sheet(event_type=event_type, readings={"feed": {"start": 4000, "stop": 4000 + used}}))[0])
+                self.assertEqual(query("SELECT feed_m3, feed_steamed_m3 FROM public_data.daily_use"), [(used, steamed)])
+
     def test_back_to_back_and_test_runs(self):
         approve(submit(self.sheet(engine_runs=[
             {"engine": "Bull", "start": "14:00", "end": "14:30"},
