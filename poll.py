@@ -2,6 +2,7 @@ import os
 import time
 import minimalmodbus
 
+from lockout import LockoutAlert
 from outbox import Outbox
 
 IO_ADDRESS = 1
@@ -85,6 +86,14 @@ def get_meter_data():
 outbox = Outbox("/queue/outbox.db", os.environ["INGEST_URL"], os.environ["INGEST_TOKEN"])
 outbox.start()
 
+# Lockout alerts are sent from here, not the server, so they don't depend on it. See lockout.py.
+alert = None
+if os.environ.get("NTFY_URL"):
+    alert = LockoutAlert(os.environ["NTFY_URL"])
+    alert.start()
+else:
+    print("NTFY_URL is not set, so lockout alerts are off")
+
 count = 0
 while True:
     try:
@@ -97,6 +106,8 @@ while True:
         time.sleep(1)
         continue
 
+    if alert and "lockout" in data:
+        alert.update(data["lockout"], data["pressure"])
     outbox.add(time.time_ns(), data)
     count += 1
     time.sleep(1)

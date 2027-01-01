@@ -141,8 +141,12 @@ export the JSON and replace the file. Add a new one to `server/grafana/plugins/b
 Before pulling, while the old containers are still running:
 
 1. Make sure a final InfluxDB backup is stored off the Pi (step 1).
-2. Check the old Grafana for alert rules: `./export-grafana.py` saves them in `grafana-config/alerting/`. The server's Grafana has
-   no alerts set up, so any ntfy alerts stop at this step.
+2. Check the old Grafana for alert rules: `./export-grafana.py` saves them in `grafana-config/alerting/`. The new poller
+   only alerts on boiler lockout, so any others stop at this step.
+
+Add this to `.env`, which turns on the lockout alerts:
+
+    NTFY_URL=https://ntfy.blip2.net/lmws
 
 Then:
 
@@ -154,6 +158,12 @@ Then:
 dashboard, then delete the `DOCKER_INFLUXDB_*` lines from `.env`.
 
 The old data stays in `influxdb/` and `grafana/`. Delete those folders by hand once the final backup has been tested.
+
+## Lockout alerts
+
+The Pi sends an ntfy alert each time the lockout signal comes on, at most one every 3 minutes. A lockout within 3 minutes of the
+last alert is sent when the time is up. The signal also comes on at most normal shutdowns, so expect an alert then too. The code
+is in `lockout.py`.
 
 ## Daily tasks
 
@@ -172,5 +182,5 @@ load the dump, then start the app.
 
 ## Tests
 
-    python -m unittest test_outbox
+    python -m unittest test_outbox test_lockout
     cd server && SECRET_KEY=test DEBUG=1 python manage.py test   # needs PostgreSQL; see POSTGRES_* in settings

@@ -3,3 +3,6 @@ SERIAL_DEVICE=/dev/ttyUSB0
 # Where to send readings. Get the token from `manage.py device_token` on the server.
 INGEST_URL=https://boiler.blip2.net/ops/api/ingest/
 INGEST_TOKEN=changeme
+
+# Boiler lockout alerts. Leave empty to turn off.
+NTFY_URL=https://ntfy.blip2.net/lmws
