@@ -159,7 +159,9 @@ class AnalysisTests(Folder, TestCase):
         running = (15 + 22) * 20  # kg
         self.assertAlmostEqual(second["idle_share"], 100 * (1 - running / second["total"]), places=1)
         self.build(return_value=self.temperatures)
-        self.assertIn("Steam minute by minute", (self.folder / "index.html").read_text())
+        text = (self.folder / "index.html").read_text()
+        self.assertIn("Steam minute by minute", text)
+        self.assertIn("cover and insulate the feed tank", text)
 
     def test_too_little_data_leaves_the_page_alone(self):
         (self.folder / "index.html").write_text("old")

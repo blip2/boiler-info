@@ -58,8 +58,12 @@ h3 { font-size: 16px; margin: 16px 0 4px; }
 .plant { display: grid; gap: 18px; margin: 16px 0; }
 .plant .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
 .box { position: relative; border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: 6px; padding: 10px 12px; font-size: 14px; }
-.box b, .box span { display: block; }
-.box span { color: var(--quiet); }
+.plant .box b, .plant .box span { display: block; }
+.plant .box span { color: var(--quiet); }
+.box.main { border-top-color: var(--aqua); font-size: inherit; }
+.box.main h3 { margin-top: 0; }
+.sizes label { display: inline-block; margin-right: 12px; }
+.sizes input { width: 5em; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 .box.second { border-top-color: var(--orange); }
 .plant > .box::after { content: ""; position: absolute; left: 50%; bottom: -19px; height: 18px; border-left: 2px solid var(--quiet); }
 ol, ul { padding-left: 24px; }
@@ -98,6 +102,36 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
     {% for e in examples %}<tr><td>{{ e.label }}</td><td>{{ e.hours|floatformat:1 }}</td><td>{{ e.length|floatformat:1 }}</td><td>{{ e.base|floatformat:0 }}</td><td>{{ e.open|floatformat:0 }}</td><td>{{ e.engines|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }}</td><td>£{{ e.cost|floatformat:0 }}</td></tr>
     {% endfor %}</table></div></details>
 </section>
+
+{% if steam %}
+<section class="panel" id="recommendations">
+  <h2>Recommendations</h2>
+  <div class="box main">
+    <h3>Key recommendation: cover and insulate the feed tank</h3>
+    <p>The feed tank stands open and bare in the main steam hall, and steam keeps it at about 60 to 70°C. Part of that heat escapes into the hall, and the boiler has to burn more gas to replace it.</p>
+    <ol>
+      <li><strong>Cover the water first</strong>, with a loose lid or a floating cover. Each square metre of open water loses very roughly {{ steam.tank_top.kw|floatformat:1 }} kW, mostly by evaporating, which is about {{ steam.tank_top.pence|floatformat:0 }}p of gas an hour. It also loses about 5 litres of softened water an hour.</li>
+      <li><strong>Then insulate the sides and the pipes to and from the tank.</strong> Each square metre of bare side loses about {{ steam.tank_side.kw|floatformat:1 }} kW, or {{ steam.tank_side.pence|floatformat:0 }}p an hour.</li>
+      <li><strong>Fit a thermometer, and a thermostat on the steam supply if it has none</strong>, so the tank is never heated more than it needs. Turn the pre-heating off before the last water of the day is pumped.</li>
+    </ol>
+    <p class="sizes"><strong>What is it worth?</strong> Put in the tank's size, in metres:
+      <label>Length <input type="number" id="tank-length" value="1.5" min="0" max="10" step="0.1"></label>
+      <label>Width <input type="number" id="tank-width" value="1.5" min="0" max="10" step="0.1"></label>
+      <label>Depth <input type="number" id="tank-depth" value="1.5" min="0" max="10" step="0.1"></label></p>
+    <p id="tank-result" aria-live="polite"></p>
+    <p class="quiet">The size shown to start with is only an example. Assumes {{ steaming_hours|floatformat:0 }} hours of steam on each of {{ steam_days_a_year }} steam days a year, and nothing for the hours the tank takes to cool afterwards.
+    The lid must let the tank vent and overflow, and the boiler crew should agree any change. In winter some of this heat is useful in the hall.</p>
+  </div>
+  <h3>Also worth doing</h3>
+  <ul>
+    <li><strong>Shorten warming where the engines allow it.</strong> This may save the most. Keeping the hall engines and Boulton &amp; Watt warm costs about £{{ steam.warm_pounds|floatformat:0 }} an hour, so half an hour less on every steam day would save about £{{ half_hour_year|floatformat:0 }} a year.
+    Shutting off steam to engines that have finished for the day helps in the same way.</li>
+    <li><strong>Check the steam traps.</strong> Many empty to the drain, and one that is stuck open lets steam straight out. Every 10 kg of steam lost an hour costs about {{ steam.ten_kg_pence|floatformat:0 }}p an hour.</li>
+    <li><strong>See if the water from the pipe traps can go back to the feed tank.</strong> Water from most of the engines is contaminated, but this has not been through an engine, so it may be clean enough. It leaves the pipes at about 140°C.
+    At the very most, if all {{ steam.parts.pipes|floatformat:0 }} kg an hour came out that way, its heat would be worth about £{{ steam.drain_pounds|floatformat:0 }} an hour. It would do some of the pre-heating for nothing.</li>
+  </ul>
+</section>
+{% endif %}
 
 <section class="panel">
   <h2>What if we ran the engines more, or less?</h2>
@@ -185,8 +219,8 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
   </div>
   <div id="sankey" role="img" aria-label="Flow of energy from gas, through the boiler, to the pipes, warming and each engine. The figures are in the table below."></div>
   <p class="quiet">The wider the band, the more energy. Percentages are of the day's gas, and add up to 100 without the loop, which is heat going round again.
-  Gas and steam totals were metered. The split between pipes, warming and engines is worked out from the steam rates above, and the feed tank loop is an estimate that assumes the tank is kept at 80°C.
-  "Lost up the flue, or not used by the boiler" also includes heat lost from the boiler, blowdown, and any gas for the heating and café.</p>
+  Gas and steam totals were metered. The split between pipes, warming and engines is worked out from the steam rates above, and the feed tank loop is an estimate that assumes the tank is at 65°C. The tank is open and not insulated, so some of that heat warms the hall instead of going round again.
+  Pipe losses include what the steam traps send to the drain. "Lost up the flue, or not used by the boiler" also includes heat lost from the boiler, blowdown, and any gas for the heating and café.</p>
   <details><summary>Show as a table</summary><div class="scroll"><table>
     <tr><th scope="col">Day</th><th scope="col">Where it went</th><th scope="col">Energy (kWh)</th><th scope="col">Share of gas</th></tr>
     {% for d in steam.days %}<tr><td>{{ d.date|slice:"8:" }} Nov</td><td>Lost up the flue, or not used by the boiler</td><td>{{ d.energy.lost|floatformat:"0g" }}</td><td>{{ d.energy.lost_share|floatformat:0 }}%</td></tr>
@@ -199,16 +233,17 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
   <h2>Do the steam figures make sense?</h2>
   <p>Mostly, yes. Steam goes from the boiler into a long run of hot pipes, and the 90 Inch has a second large pipe of its own. Taking one scenario from another gives a figure for each part.</p>
   <div class="plant">
-    <div class="box"><b>Boiler</b><span>about {{ steam.efficiency.0|floatformat:0 }} to {{ steam.efficiency.1|floatformat:0 }}% of the gas energy reached the steam</span></div>
+    <div class="box"><b>Boiler</b><span>about {{ steam.efficiency|floatformat:0 }}% of the gas energy reached the steam</span></div>
     <div class="box"><b>Main 40 psi pipe, with every engine shut off</b><span>{{ steam.parts.pipes|floatformat:0 }} kg/h on the 29th, for the heat lost from the pipes and any steam pre-heating the feed tank</span></div>
     <div class="row">
-      <div class="box"><b>Feed water tank</b><span>pre-heated with steam{% if steam.tank %}, up to about {{ steam.tank.most_rate|floatformat:0 }} kg/h on average{% endif %}</span><span>the heat goes back to the boiler</span></div>
+      <div class="box"><b>Feed water tank</b><span>pre-heated with steam{% if steam.tank %}, up to about {{ steam.tank.most_rate|floatformat:0 }} kg/h on average, plus what the open tank loses{% endif %}</span><span>most of the heat goes back to the boiler, and some warms the hall</span></div>
       <div class="box"><b>Hall engines</b><span>{{ steam.parts.standing|floatformat:0 }} kg/h to keep warm, with Boulton &amp; Watt, the pipes and any pre-heating</span><span>+{{ steam.parts.hall_engine|floatformat:0 }} kg/h for each one running</span></div>
       <div class="box"><b>Boulton &amp; Watt</b><span>+{{ steam.parts.bw|floatformat:0 }} kg/h running</span></div>
       <div class="box"><b>Bull</b><span>+{{ steam.parts.bull_warm|floatformat:0 }} kg/h warming gently</span><span>+{{ steam.parts.bull|floatformat:0 }} kg/h running</span></div>
       <div class="box second"><b>90 Inch, on its own pipe</b><span>+{{ steam.parts.ninety_jacket|floatformat:0 }} kg/h with its jacket on</span><span>+{{ steam.parts.ninety|floatformat:0 }} kg/h running</span></div>
     </div>
   </div>
+  <p class="quiet">Condensed steam from Triple and Waddon goes back to the feed tank. From every other engine, and from many of the traps on the pipes, it goes down the drain.</p>
   <h3>What supports them</h3>
   <ul>
     <li><strong>The water agrees.</strong> On the 28th the boiler took in 3,959 kg of water before blowdown, and the meter showed {{ steam.days.0.total|floatformat:"0g" }} kg of steam.</li>
@@ -220,11 +255,13 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
   <ul>
     <li><strong>Pipe losses are the weakest figure.</strong> The meter showed {{ steam.parts.pipes|floatformat:0 }} kg an hour over 8 minutes on the 29th, but only {{ steam.phases.shut.rate|floatformat:0 }} over 3 minutes on the 28th. The 90 Inch's pipe may explain
     part of this. Pipes also live on the steam already in them for a few minutes, so short readings come out low.</li>
-    <li><strong>It is a lot of heat for pipes alone.</strong> {{ steam.parts.pipes|floatformat:0 }} kg of steam an hour carries about {{ steam.pipe_heat|floatformat:0 }} kW, and well-lagged pipes should lose far less. Pre-heating the feed tank probably explains
-    some of it, and its being off could explain the low reading on the 28th. The records don't say when it was on.</li>
-    {% if steam.tank %}<li><strong>Pre-heating can only be part of the answer.</strong> Steam equal to {{ steam.tank.most_share|floatformat:0 }}% of the feed water is enough to bring it from cold to boiling, or about {{ steam.tank.most_rate|floatformat:0 }} kg an hour
-    averaged over the 29th. It could still take more than that in bursts. Over {{ steam.tank.days }} days, {{ steam.tank.extra|floatformat:0 }}% of the water pumped to the boiler
-    did not come in through the softener. That is more than pre-heating can add, so the rest may be condensed steam returned to the tank, or the two meters disagreeing.</li>{% endif %}
+    <li><strong>It is a lot of heat for pipes alone.</strong> {{ steam.parts.pipes|floatformat:0 }} kg of steam an hour carries about {{ steam.pipe_heat|floatformat:0 }} kW, and well-lagged pipes should lose far less. Many steam traps on the pipes empty to the drain, and a trap that sticks open lets steam out as well as water. Pre-heating the feed tank explains some of it, and its being off could
+    explain the low reading on the 28th. The records don't say when it was on.</li>
+    {% if steam.tank %}<li><strong>Pre-heating can only be part of the answer.</strong> The tank is usually at 60 to 70°C. Steam equal to {{ steam.tank.most_share|floatformat:0 }}% of the feed water is enough to bring it there from cold, or about {{ steam.tank.most_rate|floatformat:0 }} kg an hour
+    averaged over the 29th. It could take more than that in bursts, and the open tank needs some more to replace the heat it loses.</li>
+    <li><strong>The water meters fit, but don't prove the split.</strong> Over {{ steam.tank.days }} days, {{ steam.tank.extra|floatformat:0 }}% of the water pumped to the boiler did not come in through the softener. Pre-heating can supply up to about {{ steam.tank.most_share|floatformat:0 }}%.
+    Condensed steam from Triple and Waddon, the only engines that send it back, could supply about 8% from running, or 14% if the water from warming them comes back too. So it adds up if most of that warming water does come back.
+    The gap hardly changes with how long those two run, so the records can't confirm it.</li>{% endif %}
     <li><strong>"Warming" is two different things.</strong> Heating cold iron takes a burst of steam, then keeping it hot takes less. The Bull and 90 Inch figure with inlets open ({{ steam.phases.inlets.rate|floatformat:0 }} kg/h) is the burst, for both engines and both pipes.</li>
     <li><strong>Boulton &amp; Watt's share is uncertain.</strong> It was always warmed along with the hall engines, so its own warming is unknown. Its running figure looks low: under 1 kg a stroke, a quarter of Bull's.</li>
   </ul>
@@ -256,11 +293,13 @@ engine starting to the last one stopping. Costs use the latest gas price, includ
   <ol>
     <li><strong>Keep a steam meter running.</strong> Two days of it showed things that daily totals cannot, such as the cost of keeping engines warm. Check its total against the feed water each day: on 21 to 23 November 2025 it read a sixth of the water used, or less.</li>
     <li><strong>Measure the pipes alone.</strong> Before any engine is warmed, leave the crown valve open with every engine and the feed tank pre-heating shut off for 30 minutes. Do it once with the 90 Inch's pipe shut off and once with it open.</li>
+    <li><strong>Measure what the steam traps let out.</strong> With the pipes hot and the engines off, catch and weigh what each trap sends to the drain over a set time. That gives the pipe losses without a steam meter, and shows up any trap that is stuck open. The water is scalding, so this is one for the boiler crew.</li>
     <li><strong>Record when the feed tank is being pre-heated</strong>, with its temperature at the start and end of the day, or meter that steam. Until then it can't be told apart from heat lost by the pipes.</li>
     <li><strong>Record when steam goes on and off at each engine</strong>, not only when it runs. Two times for each engine on the sheet would do, or a temperature sensor on each supply pipe.</li>
     <li><strong>Log the boiler's gas through the day.</strong> A pulse reader on the gas meter, or a reading each hour, would replace the estimate from burner time. A separate boiler meter would also take out the heating and café.</li>
     <li><strong>Run planned tests.</strong> Run one engine alone for 30 minutes with the others shut off, repeat Bull and the 90 Inch, and have some days without Bull or Boulton &amp; Watt. Compare a shorter warm-up with the usual one, if the engine crew are happy with it.</li>
     <li><strong>Always read the feed water before and after blowdown.</strong> Blowdown is often 500 to 1,700 litres, and on most days it can't be told apart from steam. Note the boiler's water level and pressure at the start and end too.</li>
+    <li><strong>Meter the water that Triple and Waddon send back</strong> to the feed tank. With the softener and feed meters, that would show how much steam the pre-heating uses.</li>
     {% if missing %}<li><strong>Enter the missing engine times</strong> for the {{ missing|length }} day{{ missing|pluralize }} listed below.</li>{% endif %}
   </ol>
 </section>
@@ -555,6 +594,15 @@ for (const d of [...D.days].reverse()) $("pick").add(new Option(`${d.label}, ${d
 $("pick").addEventListener("change", drawDay);
 document.querySelectorAll("[name=view]").forEach(e => e.addEventListener("change", drawScatter));
 if (D.steam) {
+  const sizes = ["tank-length", "tank-width", "tank-depth"];
+  const showTank = () => {
+    const [length, width, depth] = sizes.map(id => Math.max(+$(id).value || 0, 0)), hours = D.steaming_hours * D.steam_days_a_year;
+    const top = length * width * D.steam.tank_top.pence / 100, side = 2 * (length + width) * depth * D.steam.tank_side.pence / 100;
+    $("tank-result").textContent = `Left open and bare, it would lose about £${((top + side) * D.steaming_hours).toFixed(2)} of gas on a steam day, or £${Math.round((top + side) * hours)} a year: `
+      + `£${Math.round(top * hours)} from the open top and £${Math.round(side * hours)} from the sides. A lid and insulation should stop most of it.`;
+  };
+  sizes.forEach(id => $(id).addEventListener("input", showTank));
+  showTank();
   for (const d of D.steam.days) {
     for (const id of ["steam-pick", "sankey-pick"]) $(id).add(new Option(d.title, d.date));
   }

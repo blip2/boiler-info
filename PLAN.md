@@ -190,6 +190,9 @@ Fixed charges are recorded but not added to the cost of a steaming day.
 ## Shared gas meter
 
 One gas meter supplies the boiler, the heating and the café kitchen.
+The feed tank is pre-heated with steam from the main 40 psi line, usually to 60-70°C. It is open and uninsulated, in
+the main steam hall. Only Triple and Waddon return condensate to it; the other engines' is contaminated and goes to
+the drain, as does much of what the steam traps on the pipes let out.
 
 - Gas between operating days is reported as "other site use", never as steaming.
 - Gas on an operating day is an upper limit for the boiler, since heating and kitchen use is included.

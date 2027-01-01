@@ -14,14 +14,18 @@ TRIALS = Path(__file__).with_name("steam_trials.json")
 LONGEST_GAP = 1.5  # minutes, before the meter counts as off
 CORNISH = "Boulton & Watt", "Bull", "90 Inch"  # the rest are the hall engines, which are not told apart
 FLOWING = 50  # kg/h. Less than this is a closed valve.
-# kWh to turn 1 kg of feed water into steam at 6 bar, if the tank is at 90°C and at 40°C. Its temperature isn't recorded.
-STEAM_ENERGY = 0.66, 0.72
-# The most steam that can condense in the feed tank, as a share of the water leaving it: enough to take it from 10 to 100°C.
-MOST_PREHEATING = (419 - 42) / (2763 - 42)  # kJ/kg
+# The open feed tank is usually at 60 to 70°C. Heat in water at 65 and 70°C, cold water at 10°C and steam at 6 bar, in kJ/kg.
+TANK, HOT_TANK, COLD, STEAM = 272, 293, 42, 2763
+STEAM_ENERGY = (STEAM - TANK) / 3600  # kWh to turn 1 kg of feed water into steam
+# The most steam that can condense in the feed tank, as a share of the water leaving it: enough to take it from 10 to 70°C.
+MOST_PREHEATING = (HOT_TANK - COLD) / (STEAM - COLD)
 LATENT_HEAT = 0.574  # kWh given up by 1 kg of steam at 6 bar as it condenses
 GAS_ENERGY = 1.02264 * 39.2 / 3.6  # kWh per m3, as in the public views
-STEAM_HEAT = (2763 - 42) / 3600  # kWh in 1 kg of steam at 6 bar, more than in cold water
-PREHEATED = (335 - 42) / (2763 - 42)  # steam to heat the feed tank from 10 to 80°C, as a share of the feed. 80°C is a guess.
+STEAM_HEAT = (STEAM - COLD) / 3600  # kWh in 1 kg of steam at 6 bar, more than in cold water
+DRAINED_HEAT = (593 - COLD) / 3600  # kWh in 1 kg of water from a 40 psi steam trap, more than in cold water
+# kW lost by 1 m2 of the tank at 65°C, in a hall at 18°C: bare side, and open water, where 5 kg evaporates an hour. Both rough.
+BARE_HEAT, OPEN_HEAT = 0.55, 3.5
+PREHEATED = (TANK - COLD) / (STEAM - COLD)  # steam to heat the feed tank, as a share of the feed
 BULL_WARMING = 2  # hours, assumed. It had 4 on 29 November 2025, before a test.
 
 FLOW = """
@@ -73,7 +77,10 @@ def gaps(runs, start, stop):
 
 
 def tank(read, day):
-    """Steam pre-heats the feed tank. What condenses there leaves through the feed meter without passing the softened one."""
+    """Steam pre-heats the feed tank. What condenses there leaves through the feed meter without passing the softened one.
+
+    So does the condensate from Triple and Waddon. The other engines and the traps on the pipes drain to waste.
+    """
     waters = read(WATER, ())
     if waters.empty:
         return None
@@ -143,8 +150,13 @@ def build(read, price):
         "fourth": rate["four"] - rate["three"],
         "warm_pounds": rate["kept_warm"] * gas_per_kg * price, "warm_gas": rate["kept_warm"] * gas_per_kg,
         "extra_gas": parts["hall_engine"] * gas_per_kg,
+        "drain_pounds": parts["pipes"] * DRAINED_HEAT / STEAM_HEAT * gas_per_kg * price,
+        # Steam carries about two thirds of the gas energy, so these allow for what the boiler loses.
+        "tank_side": {"kw": BARE_HEAT, "pence": 100 * BARE_HEAT / STEAM_HEAT * gas_per_kg * price},
+        "tank_top": {"kw": OPEN_HEAT, "pence": 100 * OPEN_HEAT / STEAM_HEAT * gas_per_kg * price},
+        "ten_kg_pence": 1000 * gas_per_kg * price,
         "pipe_heat": parts["pipes"] * LATENT_HEAT,
-        "efficiency": [100 * energy / (gas_per_kg * GAS_ENERGY) for energy in STEAM_ENERGY],
+        "efficiency": 100 * STEAM_ENERGY / (gas_per_kg * GAS_ENERGY),
         "tank": tank(read, days[1]),
     }
 

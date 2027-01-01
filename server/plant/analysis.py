@@ -26,6 +26,7 @@ SLOTS = range(11 * 60, 16 * 60, 30)
 EARLIER = 2
 TERMS = ["hours", "length", "temperature"]
 HALL_ENGINES = ["Triple", "Easton & Amos", "Dancers End", "Waddon"]
+STEAMING_HOURS = 7  # on a usual steam day, from opening the crown valve to the last engine stopping
 TO_CROWN = 12  # minutes from lighting the burner to opening the crown valve, on the two metered days
 
 DAYS = """
@@ -216,6 +217,8 @@ def build(temperatures):
         "per_degree_colder": float(-effects[3]), "pence": 100 * price,
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
+        "steaming_hours": STEAMING_HOURS,
+        "half_hour_year": steam_data and steam_data["warm_pounds"] / 2 * int(last_year.sum()),
         "steam": steam_data, "compare": steam_data and compare(days, runs, burner, steam_data),
         "model": {
             "effects": effects.tolist(), "covariance": model["covariance"].tolist(), "days": model["days"],
