@@ -137,13 +137,12 @@ The paper sheets remain the formal record. This database is a working copy.
 | Dashboard | Replaces |
 |---|---|
 | Live boiler | Boiler Data |
-| Operating day: pressure, burner, pump and engine periods, with a list of days to choose from | New. The log is private, so it is on the review page and in the admin instead |
-| Running hours and starts | The separate monthly Boiler Run Stats dashboards |
-| Usage and cost: date range picker, total cost by date and type, gas per burner hour, and totals | Looker Studio report and the Usage tab |
+| Operating day, or several days together: pressure, burner, pump and engine periods, with a list of days to choose from | New. The log is private, so it is on the review page and in the admin instead |
+| Usage and cost: date range picker, cost of each day coloured by type, gas per burner hour, and totals | Looker Studio report and the Usage tab |
 | Engines: hours and runs | New. Estimated steam can be added from the November 2025 metering |
-| Electrical and debugging | Existing equivalents |
+| Boiler Controls Debugging: the last hour in full detail | Existing equivalents |
 
-Dashboards are kept as files in this repo.
+Dashboards are kept as files in this repo. `server/grafana/plugins/boiler-app` lists them in Grafana's sidebar.
 
 Anonymous Grafana visitors can query anything its database login can read, not just what is on a panel. So
 Grafana's login gets read access **only** to the `public_data` views, with no names, signatures, scans or

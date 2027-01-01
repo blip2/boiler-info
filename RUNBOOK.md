@@ -113,7 +113,8 @@ Claude can then look at uploaded scans, submit drafts and query the public data.
 connect, because the server accepts no other client. To disconnect it, delete its access and refresh tokens in the admin site.
 
 If it won't connect, check that <https://boiler.blip2.net/.well-known/oauth-protected-resource/ops/mcp> shows JSON. If not, the
-`/.well-known/oauth-` line is missing from Apache.
+`/.well-known/oauth-` line is missing from Apache. If Claude reports an invalid `client_id`, `docker compose logs app`
+has the reason on a line starting with "CIMD". Wait a minute after a failure before trying again.
 
 ## 8. Add paper sheets
 
@@ -133,7 +134,7 @@ target of the existing `ProxyPass /` and `ProxyPassReverse /` lines with `http:/
 old target. Links to individual old dashboards will stop working.
 
 Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
-export the JSON and replace the file. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
+export the JSON and replace the file. Add a new one to `server/grafana/plugins/boiler-app/plugin.json` to show it in the sidebar. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
 
 ## Daily tasks
 

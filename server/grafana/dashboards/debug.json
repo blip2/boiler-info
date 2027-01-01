@@ -1,10 +1,10 @@
 {
   "uid": "boiler-debug",
-  "title": "Electrical and debugging",
+  "title": "Boiler Controls Debugging",
   "timezone": "Europe/London",
-  "refresh": "",
+  "refresh": "30s",
   "time": {
-    "from": "now-12h",
+    "from": "now-1h",
     "to": "now"
   },
   "schemaVersion": 41,
@@ -43,7 +43,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 6,
         "w": 12,
         "h": 8
       },
@@ -65,6 +65,7 @@
           "unit": "pressurebar",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -108,7 +109,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 6,
         "w": 12,
         "h": 8
       },
@@ -131,6 +132,7 @@
           "decimals": 2,
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -174,7 +176,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 14,
         "w": 12,
         "h": 8
       },
@@ -196,6 +198,7 @@
           "unit": "celsius",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -269,7 +272,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 8,
+        "y": 14,
         "w": 12,
         "h": 8
       },
@@ -292,6 +295,7 @@
           "decimals": 1,
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -335,9 +339,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 16,
-        "w": 12,
-        "h": 7
+        "y": 0,
+        "w": 24,
+        "h": 6
       },
       "targets": [
         {
@@ -357,7 +361,8 @@
           "custom": {
             "fillOpacity": 90,
             "lineWidth": 0,
-            "spanNulls": 300000
+            "spanNulls": 300000,
+            "insertNulls": 3600000
           },
           "color": {
             "mode": "thresholds"
@@ -476,72 +481,6 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Damper",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 7
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "time_series",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'damper') AS \"Damper\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'damper')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "spanNulls": 300000,
-            "lineWidth": 2,
-            "fillOpacity": 0
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Damper"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "showLegend": false,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "The value read from the damper input, without a unit."
-    },
-    {
-      "id": 7,
-      "type": "timeseries",
       "title": "Power",
       "datasource": {
         "type": "postgres",
@@ -549,7 +488,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -571,6 +510,7 @@
           "unit": "kwatt",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           },
@@ -606,7 +546,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 7,
       "type": "timeseries",
       "title": "Power by phase",
       "datasource": {
@@ -615,7 +555,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 22,
         "w": 12,
         "h": 8
       },
@@ -637,6 +577,103 @@
           "unit": "kwatt",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
+            "lineWidth": 2,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Phase 1"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Phase 2"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Phase 3"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Current by phase",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_1') AS \"Phase 1\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_2') AS \"Phase 2\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_3') AS \"Phase 3\" FROM public_data.reading WHERE (asset, key) IN (('Electricity meter', 'current_1'), ('Electricity meter', 'current_2'), ('Electricity meter', 'current_3')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "amp",
+          "custom": {
+            "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -703,14 +740,14 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "Current by phase",
+      "title": "Voltage by phase",
       "datasource": {
         "type": "postgres",
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 0,
-        "y": 31,
+        "x": 12,
+        "y": 30,
         "w": 12,
         "h": 8
       },
@@ -724,14 +761,16 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_1') AS \"Phase 1\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_2') AS \"Phase 2\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'current_3') AS \"Phase 3\" FROM public_data.reading WHERE (asset, key) IN (('Electricity meter', 'current_1'), ('Electricity meter', 'current_2'), ('Electricity meter', 'current_3')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_1') AS \"Phase 1\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_2') AS \"Phase 2\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_3') AS \"Phase 3\" FROM public_data.reading WHERE (asset, key) IN (('Electricity meter', 'voltage_1'), ('Electricity meter', 'voltage_2'), ('Electricity meter', 'voltage_3')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "amp",
+          "unit": "volt",
+          "decimals": 0,
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -798,102 +837,6 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Voltage by phase",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 31,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "time_series",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_1') AS \"Phase 1\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_2') AS \"Phase 2\", avg(value) FILTER (WHERE asset = 'Electricity meter' AND key = 'voltage_3') AS \"Phase 3\" FROM public_data.reading WHERE (asset, key) IN (('Electricity meter', 'voltage_1'), ('Electricity meter', 'voltage_2'), ('Electricity meter', 'voltage_3')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "volt",
-          "decimals": 0,
-          "custom": {
-            "spanNulls": 300000,
-            "lineWidth": 2,
-            "fillOpacity": 0
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Phase 1"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Phase 2"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e76624"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Phase 3"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#00a888"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 11,
-      "type": "timeseries",
       "title": "Frequency",
       "datasource": {
         "type": "postgres",
@@ -901,7 +844,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 38,
         "w": 12,
         "h": 8
       },
@@ -924,6 +867,7 @@
           "decimals": 2,
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -958,7 +902,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 11,
       "type": "timeseries",
       "title": "Steam and water flow",
       "datasource": {
@@ -967,7 +911,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 38,
         "w": 12,
         "h": 8
       },
@@ -989,6 +933,7 @@
           "unit": "none",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }

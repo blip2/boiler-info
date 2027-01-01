@@ -107,7 +107,7 @@ def digest(warnings):
 
 @staff
 def home(request):
-    all_scans = list(Scan.objects.prefetch_related("sheets")[:30])
+    all_scans = list(Scan.objects.prefetch_related("sheets"))
     drafts = list(Sheet.objects.filter(status=Sheet.Status.DRAFT).select_related("scan"))
     for sheet in drafts:
         reader = read_sheet(sheet.contents)

@@ -89,6 +89,12 @@ class PageTests(Base, TestCase):
         self.client.post(f"/ops/scans/{scan.pk}/delete/")
         self.assertFalse(Scan.objects.exists())
 
+    def test_every_unread_scan_is_listed(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        self.assertEqual(len(self.client.get("/ops/").context["scans"]), 60)
+
     def test_bad_uploads(self):
         for name, data in [("a.pdf", b"%PDF-1.4 broken"), ("a.jpg", b"<script>"), ("a.svg", b"<svg/>")]:
             self.assertContains(self.upload(name, data), "class=\"message error\"")
@@ -231,6 +237,14 @@ class MCPTests(Base, TransactionTestCase):
         Sheet.objects.update(edited_at=timezone.now())
         self.assertIn("changed by a person", self.call("submit_draft", contents=CONTENTS, replaces=first)[1])
 
+    def test_long_lists_are_complete(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        Sheet.objects.bulk_create(Sheet(date="2026-10-24", contents=CONTENTS) for _ in range(60))
+        for name in ("list_scans", "list_drafts"):
+            self.assertEqual(len(json.loads(self.call(name)[1])), 60)
+
     def test_queries_see_only_public_data(self):
         with mock.patch.dict(os.environ, GRAFANA_DB_PASSWORD="test"):
             call_command("setup_grafana_role")
@@ -245,7 +259,7 @@ class MCPTests(Base, TransactionTestCase):
 class SignInTests(Base, TestCase):
     """Claude's sign-in, with its identity document supplied here instead of fetched from claude.ai."""
 
-    client_id = "https://claude.ai/oauth/mcp-client-metadata"
+    client_id = "https://claude.ai/oauth/mcp-oauth-client-metadata"
     back = "https://claude.ai/api/mcp/auth_callback"
 
     def ask(self, client_id):
@@ -267,9 +281,11 @@ class SignInTests(Base, TestCase):
         self.assertIn("none", server["token_endpoint_auth_methods_supported"])
         self.assertNotIn("registration_endpoint", server)
 
+        # As published on 1 January 2027.
         document = {
-            "client_id": self.client_id, "client_name": "Claude", "redirect_uris": [self.back],
-            "grant_types": ["authorization_code", "refresh_token"], "token_endpoint_auth_method": "none",
+            "client_id": self.client_id, "client_name": "Claude", "client_uri": "https://claude.ai",
+            "redirect_uris": [self.back], "response_types": ["code"], "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
         }
         self.client.force_login(self.user)
         with mock.patch("oauth2_provider.cimd.SafeMetadataFetcher.fetch", return_value=(document, 3600)) as fetch:
