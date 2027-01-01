@@ -13,7 +13,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"])).decode()
         if self.server.status == 200:
-            self.server.got.append((time.monotonic(), self.headers["Title"], body))
+            self.server.got.append((time.monotonic(), self.headers["Priority"], body))
             self.server.auth = self.headers["Authorization"]
         self.send_response(self.server.status)
         self.end_headers()
@@ -27,7 +27,7 @@ class LockoutTests(unittest.TestCase):
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         self.server.status, self.server.got = 200, []
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        for name, value in [("MIN_GAP", 1), ("EXPIRES", 2), ("RETRY", 0.1)]:
+        for name, value in [("MIN_GAP", 1), ("EXPIRES", 2), ("RETRY", 0.1), ("BURNER_WINDOW", 0.2)]:
             patch = mock.patch.object(lockout, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -41,16 +41,45 @@ class LockoutTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
 
-    def feed(self, *states, pressure=5):
+    def feed(self, *states, burner=False, pressure=5):
         for state in states:
-            self.alert.update(state, pressure)
+            self.alert.update(state, burner, pressure)
 
     def test_alerts_once_per_lockout(self):
         self.feed(False, True, True, True, pressure=6.93)
         time.sleep(1.5)
         self.assertEqual(len(self.server.got), 1)
-        self.assertEqual(self.server.got[0][1], "Boiler lockout")
+        self.assertEqual(self.server.got[0][1], "low")
         self.assertIn("6.9 bar", self.server.got[0][2])
+
+    def test_high_if_burner_was_just_on(self):
+        self.feed(False, burner=True)
+        self.feed(True)
+        time.sleep(0.2)
+        self.assertEqual(self.server.got[0][1], "high")
+
+    def test_high_if_burner_still_shows_on(self):
+        self.feed(False)
+        self.feed(True, burner=True)
+        time.sleep(0.2)
+        self.assertEqual(self.server.got[0][1], "high")
+
+    def test_low_if_burner_stopped_earlier(self):
+        self.feed(False, burner=True)
+        time.sleep(0.3)
+        self.feed(False, True)
+        time.sleep(0.2)
+        self.assertEqual(self.server.got[0][1], "low")
+
+    def test_low_never_replaces_a_waiting_high(self):
+        self.feed(False, True)
+        time.sleep(0.2)
+        self.feed(False, burner=True)
+        self.feed(True)
+        time.sleep(0.3)
+        self.feed(False, True)
+        time.sleep(1)
+        self.assertEqual([got[1] for got in self.server.got], ["low", "high"])
 
     def test_token_is_sent_only_if_set(self):
         self.alert.send("x")

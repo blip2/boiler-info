@@ -7,6 +7,7 @@ from outbox import Outbox
 
 IO_ADDRESS = 1
 METER_ADDRESS = 2
+INTERVAL = 1  # seconds between readings
 
 
 def expandRegister(value):
@@ -94,20 +95,18 @@ if os.environ.get("NTFY_URL"):
 else:
     print("NTFY_URL is not set, so lockout alerts are off")
 
-count = 0
 while True:
+    started = time.monotonic()
     try:
-        data = {}
-        if count > 4:
-            data.update(get_io_data())
-            count = 0
+        data = get_io_data()
+        # Before reading the meter, so a meter fault can't stop an alert.
+        if alert:
+            alert.update(data["lockout"], data["running"], data["pressure"])
         data.update(get_meter_data())
     except minimalmodbus.ModbusException:
         time.sleep(1)
         continue
 
-    if alert and "lockout" in data:
-        alert.update(data["lockout"], data["pressure"])
     outbox.add(time.time_ns(), data)
-    count += 1
-    time.sleep(1)
+    # Once a second, or as fast as the devices answer if that is slower.
+    time.sleep(max(0, INTERVAL - (time.monotonic() - started)))

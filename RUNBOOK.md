@@ -162,9 +162,13 @@ The old data stays in `influxdb/` and `grafana/`. Delete those folders by hand o
 
 ## Lockout alerts
 
-The Pi sends a low-priority (silent) ntfy alert each time the lockout signal comes on, at most one every 3 minutes. A lockout within 3 minutes of the
-last alert is sent when the time is up. The signal also comes on at most normal shutdowns, so expect an alert then too. The code
-is in `lockout.py`.
+The Pi sends an ntfy alert each time the lockout signal comes on:
+
+- **High priority** if the burner was on in the 5 seconds before, so the lockout has stopped the boiler.
+- **Low priority** (silent) otherwise. Lockouts are normal when starting, testing and shutting down.
+
+It sends at most one every 3 minutes. A lockout within 3 minutes of the last alert is sent when the time is up, high priority ones
+first. The code is in `lockout.py`.
 
 ## Daily tasks
 
