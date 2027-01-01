@@ -1,7 +1,6 @@
 # Plan: one home for LMWS boiler data
 
-Status: platform agreed 30 December 2026. Code for stages 1 to 5 is written but not yet deployed; see
-[RUNBOOK.md](RUNBOOK.md).
+Status: platform agreed 30 December 2026. Stages 1 to 5 are deployed; see [RUNBOOK.md](RUNBOOK.md).
 
 ## Target
 

@@ -1,21 +1,13 @@
 import os
 import time
 import minimalmodbus
-import influxdb_client
 
+from lockout import LockoutAlert
 from outbox import Outbox
-
-bucket = os.environ["DOCKER_INFLUXDB_INIT_BUCKET"]
-org = os.environ["DOCKER_INFLUXDB_INIT_ORG"]
-client = influxdb_client.InfluxDBClient(
-    url=f"http://{os.environ['DOCKER_INFLUXDB_INIT_HOST']}:{os.environ['DOCKER_INFLUXDB_INIT_PORT']}",
-    token=os.environ["DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"],
-    org=org,
-)
-write_api = client.write_api(write_options=influxdb_client.client.write_api.SYNCHRONOUS)
 
 IO_ADDRESS = 1
 METER_ADDRESS = 2
+INTERVAL = 1  # seconds between readings
 
 
 def expandRegister(value):
@@ -90,49 +82,31 @@ def get_meter_data():
 
     return meter_output
 
-def push_data(data, ts):
-    p = influxdb_client.Point.from_dict(
-        {
-            "measurement": "boiler",
-            "fields": data,
-            "time": ts,
-        },
-        influxdb_client.WritePrecision.NS,
-    )
-    write_api.write(bucket=bucket, org=org, record=p)
 
+# Readings are queued on disk and sent to the server. See outbox.py.
+outbox = Outbox("/queue/outbox.db", os.environ["INGEST_URL"], os.environ["INGEST_TOKEN"])
+outbox.start()
 
-# Readings also go to the server when INGEST_URL is set. See outbox.py.
-outbox = None
-if os.environ.get("INGEST_URL"):
-    outbox = Outbox("/queue/outbox.db", os.environ["INGEST_URL"], os.environ["INGEST_TOKEN"])
-    outbox.start()
+# Lockout alerts are sent from here, not the server, so they don't depend on it. See lockout.py.
+alert = None
+if os.environ.get("NTFY_URL"):
+    alert = LockoutAlert(os.environ["NTFY_URL"], os.environ.get("NTFY_TOKEN"))
+    alert.start()
+else:
+    print("NTFY_URL is not set, so lockout alerts are off")
 
-count = 0
-influx_ok = True
 while True:
+    started = time.monotonic()
     try:
-        data = {}
-        if count > 4:
-            data.update(get_io_data())
-            count = 0
+        data = get_io_data()
+        # Before reading the meter, so a meter fault can't stop an alert.
+        if alert:
+            alert.update(data["lockout"], data["running"], data["pressure"])
         data.update(get_meter_data())
     except minimalmodbus.ModbusException:
         time.sleep(1)
         continue
 
-    ts = time.time_ns()
-    if outbox:
-        outbox.add(ts, data)
-    try:
-        push_data(data, ts)
-        influx_ok = True
-    except Exception as e:
-        # Without the queue, exit and let Docker restart us, as before.
-        if not outbox:
-            raise
-        if influx_ok:
-            print(f"Can't write to InfluxDB: {e}")
-        influx_ok = False
-    count += 1
-    time.sleep(1)
+    outbox.add(time.time_ns(), data)
+    # Once a second, or as fast as the devices answer if that is slower.
+    time.sleep(max(0, INTERVAL - (time.monotonic() - started)))

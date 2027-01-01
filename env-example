@@ -1,13 +1,10 @@
-DOCKER_INFLUXDB_INIT_MODE=setup
-DOCKER_INFLUXDB_INIT_USERNAME=admin
-DOCKER_INFLUXDB_INIT_PASSWORD=changeme
-DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=changeme
-DOCKER_INFLUXDB_INIT_ORG=pi
-DOCKER_INFLUXDB_INIT_BUCKET=data
-DOCKER_INFLUXDB_INIT_PORT=8086
-DOCKER_INFLUXDB_INIT_HOST=influxdb
 SERIAL_DEVICE=/dev/ttyUSB0
 
-# Send readings to the server as well. Leave INGEST_URL empty to turn off.
-INGEST_URL=
-INGEST_TOKEN=
+# Where to send readings. Get the token from `manage.py device_token` on the server.
+INGEST_URL=https://boiler.blip2.net/ops/api/ingest/
+INGEST_TOKEN=changeme
+
+# Boiler lockout alerts. Leave empty to turn off.
+NTFY_URL=https://ntfy.blip2.net/lmws
+# Access token for an ntfy user that can write to the topic. Leave empty if it needs no login.
+NTFY_TOKEN=

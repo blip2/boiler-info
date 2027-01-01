@@ -1,6 +1,7 @@
 # Moving the boiler data to the server
 
-Covers stages 1 to 5 of [PLAN.md](PLAN.md). Nothing here changes the current dashboards.
+Covers stages 1 to 5 of [PLAN.md](PLAN.md), and removing InfluxDB and Grafana from the Pi. Steps 1 to 9 are done. They describe the
+Pi as it was before step 10.
 
 ## 1. Back up InfluxDB
 
@@ -83,8 +84,7 @@ In the Pi's `.env`:
     docker compose up -d --build poll
     docker compose logs -f poll
 
-"Can't send readings" means it is queueing and will retry. The Pi still writes to InfluxDB as before. To go
-back, empty `INGEST_URL` and run `docker compose up -d poll`.
+"Can't send readings" means it is queueing and will retry. Until step 10 the Pi also writes to InfluxDB.
 
 Readings taken between the backup and this step are only in InfluxDB. Repeat steps 1 and 4 to fill the gap.
 
@@ -136,6 +136,40 @@ old target. Links to individual old dashboards will stop working.
 Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
 export the JSON and replace the file. Add a new one to `server/grafana/plugins/boiler-app/plugin.json` to show it in the sidebar. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
 
+## 10. Remove InfluxDB and Grafana from the Pi
+
+Before pulling, while the old containers are still running:
+
+1. Make sure a final InfluxDB backup is stored off the Pi (step 1).
+2. Check the old Grafana for alert rules: `./export-grafana.py` saves them in `grafana-config/alerting/`. The new poller
+   only alerts on boiler lockout, so any others stop at this step.
+
+Add this to `.env`, which turns on the lockout alerts:
+
+    NTFY_URL=https://ntfy.blip2.net/lmws
+    NTFY_TOKEN=token from `ntfy token add boiler-pi` on the ntfy server
+
+Then:
+
+    git pull
+    docker compose up -d --build --remove-orphans
+    docker compose logs -f poll
+
+`--remove-orphans` removes the old `influxdb`, `grafana` and `grafana-ntfy` containers. Check that new readings reach the live
+dashboard, then delete the `DOCKER_INFLUXDB_*` lines from `.env`.
+
+The old data stays in `influxdb/` and `grafana/`. Delete those folders by hand once the final backup has been tested.
+
+## Lockout alerts
+
+The Pi sends an ntfy alert each time the lockout signal comes on:
+
+- **High priority** if the burner was on in the 5 seconds before, so the lockout has stopped the boiler.
+- **Low priority** (silent) otherwise. Lockouts are normal when starting, testing and shutting down.
+
+It sends at most one every 3 minutes, except that a high priority alert goes straight away if the last one was low. Otherwise a
+lockout within 3 minutes of the last alert is sent when the time is up. The code is in `lockout.py`.
+
 ## Daily tasks
 
 Ofelia runs `python manage.py dailytasks` once a day: it thins old readings and clears expired sign-ins. Set the number of days
@@ -153,5 +187,5 @@ load the dump, then start the app.
 
 ## Tests
 
-    python -m unittest test_outbox
+    python -m unittest test_outbox test_lockout
     cd server && SECRET_KEY=test DEBUG=1 python manage.py test   # needs PostgreSQL; see POSTGRES_* in settings
