@@ -17,6 +17,22 @@
 </section>
 
 <section>
+  <h2>Days without a sheet{% if missing %} ({{ missing|length }}){% endif %}</h2>
+  {% if missing %}
+  <p class="hint">Days in the records, or when the burner ran, that have no sheet or draft.</p>
+  <div class="scroll tall"><table>
+    <thead><tr><th>Date</th><th>Day</th><th>Type</th><th>Burner ran</th></tr></thead>
+    <tbody>{% for d in missing %}<tr>
+      <td>{{ d.date|date:"D j M Y" }}{% if d.end_date != d.date %} to {{ d.end_date|date:"D j M Y" }}{% endif %}</td>
+      <td>{{ d.record.number|default_if_none:"" }}</td>
+      <td>{% if d.record %}{{ d.record.event_type|default_if_none:"" }}{% else %}<span class="flag">Not in the records</span>{% endif %}</td>
+      <td>{% if d.burner %}{{ d.burner|floatformat:1 }} hours{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">Every operating day has a sheet.</p>{% endif %}
+</section>
+
+<section>
   <h2>Scans</h2>
   <form method="post" action="{% url 'upload' %}" enctype="multipart/form-data" class="upload">
     {% csrf_token %}

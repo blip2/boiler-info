@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
@@ -18,7 +18,7 @@ from django.utils import timezone
 from oauth2_provider.models import AccessToken, Application
 from PIL import Image
 
-from plant.models import OperatingDay, Reading, Scan, Sheet
+from plant.models import OperatingDay, Reading, Scan, Series, Sheet
 
 CONTENTS = {
     "date": "2026-10-24", "day_number": 131, "event_type": "Steam up",
@@ -96,6 +96,32 @@ class PageTests(Base, TestCase):
             Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
         )
         self.assertEqual(len(self.client.get("/ops/").context["scans"]), 60)
+
+    def test_days_without_a_sheet(self):
+        def missing():
+            return [(str(d["date"]), round(d["burner"], 2)) for d in self.client.get("/ops/").context["missing"]]
+
+        def burn(ts):
+            burner = Series.objects.get(asset__name="Beel boiler", key="burner")
+            for seconds, value in ((0, 1), (36, 0)):
+                Reading.objects.create(series=burner, ts=ts + timedelta(seconds=seconds), value=value)
+
+        self.assertContains(self.client.get("/ops/"), "Every operating day has a sheet.")
+        OperatingDay.objects.create(date="2022-06-18")  # an older boiler, which never had sheets
+        OperatingDay.objects.create(date="2026-10-24", number=131)
+        OperatingDay.objects.create(date="2026-10-10", end_date="2026-10-11")
+        burn(datetime(2026, 10, 11, 12, tzinfo=UTC))  # the second date of two
+        burn(datetime(2026, 10, 18, 1, tzinfo=UTC))  # 02:00, so still the 17th
+        burn(timezone.now() - timedelta(minutes=1))  # today has no sheet yet
+        self.assertEqual(missing(), [("2026-10-24", 0), ("2026-10-17", 0.01), ("2026-10-10", 0.01)])
+        page = self.client.get("/ops/")
+        self.assertContains(page, "Not in the records", count=1)
+        self.assertContains(page, "Sat 10 Oct 2026 to Sun 11 Oct 2026")
+
+        Sheet.objects.create(date="2026-10-24", contents=CONTENTS)  # a draft is enough
+        Sheet.objects.create(date="2026-10-16", contents={"date": "2026-10-16", "end_date": "2026-10-17"})
+        Sheet.objects.create(date="2026-10-10", contents={"date": "2026-10-10"}, status="approved")
+        self.assertEqual(missing(), [])
 
     def test_bad_uploads(self):
         for name, data in [("a.pdf", b"%PDF-1.4 broken"), ("a.jpg", b"<script>"), ("a.svg", b"<svg/>")]:
