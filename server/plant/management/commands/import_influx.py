@@ -9,7 +9,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from plant.models import Reading, Series
-from plant.readings import clean_fields, pi_series, store, thin, vacuum
+from plant.readings import clean_fields, pi_series, store, thin, tidy, vacuum
 
 DAY = timedelta(days=1)
 
@@ -70,6 +70,7 @@ class Command(BaseCommand):
                 self.stdout.write(f"{day:%Y-%m-%d}  {day_rows}")
             source_rows += day_rows
             day += DAY
+        tidy()
         self.stdout.write(
             f"Read {source_rows} rows holding {stored} values. {unusable} rows had no usable values. "
             f"Thinning removed {removed} values that repeated the one before."

@@ -146,3 +146,30 @@ def window(first, last=None):
 def in_window(first, last=None):
     start, end = window(first, last)
     return Q(ts__gte=start, ts__lt=end)
+
+
+def tidy():
+    """Rewrite any year whose index has grown far too big, keeping each series together on the disk.
+
+    Thinning leaves the index mostly empty and each series scattered, so a dashboard showing a year
+    needs many thousands of disk reads. Each year is locked while it is rewritten: the Pi keeps its
+    readings and sends them again. Returns the tables rewritten.
+    """
+    if connection.in_atomic_block:
+        return []
+    with connection.cursor() as c:
+        # A new index takes about 40 bytes a reading.
+        c.execute("""
+            SELECT t.relname, i.relname FROM pg_inherits h
+            JOIN pg_class t ON t.oid = h.inhrelid
+            JOIN pg_index x ON x.indrelid = t.oid AND x.indisprimary
+            JOIN pg_class i ON i.oid = x.indexrelid
+            WHERE h.inhparent = 'plant_reading'::regclass
+              AND pg_relation_size(i.oid) > greatest(100 * t.reltuples, 10000000)
+            ORDER BY 1
+        """)
+        tables = c.fetchall()
+        for table, index in tables:
+            c.execute(f'CLUSTER "{table}" USING "{index}"')
+            c.execute(f'VACUUM (ANALYZE) "{table}"')
+    return [table for table, _ in tables]
