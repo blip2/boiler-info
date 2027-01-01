@@ -200,6 +200,8 @@ is still rebuilt when that site is down. If there is too little data, the comman
 
 The steam charts use the meter readings from 28 and 29 November 2025, already in the database. What the engines were doing is in
 `server/plant/steam_trials.json`, which is public, so never put names or comments from the log sheets in it.
+"Do they fit the other days?" uses those rates to predict the gas on every other day. Its assumptions, such as 2 hours to warm Bull, are in `server/plant/steam.py`.
+The feed water, stroke rates and water meter figures in "Do the steam figures make sense?" are typed into the page, as they describe those two days only.
 
 It uses days from 23 November 2024 with both gas and engine times, and lists the days that lack engine times. The method is described in
 `server/plant/analysis.py`. Grafana's sidebar can't link to it, because Grafana looks for the address among its own pages.

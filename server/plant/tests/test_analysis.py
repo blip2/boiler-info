@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import pandas as pd
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
@@ -121,6 +122,11 @@ class AnalysisTests(Folder, TestCase):
     def test_steam_trials(self):
         """A steady 600 kg/h with no engine running and 1,200 with any."""
         self.add_record()
+        for i in range(24):
+            self.put("Beel boiler", "burner", START + timedelta(days=7 * i),
+                     [(9, 1), (9 + 1 / 60, 1), (9 + 2 / 60, 0)])
+        for name, used in (("Feed water meter", 6), ("Softened water meter", 4.5)):
+            self.put(name, "volume", START, [(9, 10), (17, 10 + used)])
         self.assertIsNone(analysis.build(self.temperatures)["steam"])
         for trial in json.loads(steam.TRIALS.read_text()):
             runs = [(steam.minutes(a), steam.minutes(b)) for _, a, b in trial["runs"]]
@@ -131,10 +137,24 @@ class AnalysisTests(Folder, TestCase):
                 (m / 60, 1200 if any(a <= m < b for a, b in runs) else 600) for m in range(first, last)
             ] + [(last / 60, 0)])
             self.add_day(day, "Test or inspection", gas=400)
-        result = analysis.build(self.temperatures)["steam"]
-        self.assertAlmostEqual(result["warm"], 600)
+        page = analysis.build(self.temperatures)
+        result = page["steam"]
+        metered = {trial["date"] for trial in json.loads(steam.TRIALS.read_text())}
+        self.assertGreaterEqual(page["compare"]["count"], analysis.LEAST_DAYS)
+        self.assertFalse(metered & {d[0] for d in page["compare"]["days"]})
+        self.assertAlmostEqual(result["parts"]["standing"], 600)
+        self.assertAlmostEqual(result["parts"]["bull"], 600)
         self.assertAlmostEqual(result["phases"]["four"]["rate"], 1200)
         self.assertAlmostEqual(result["extra_gas"], 150 * result["gas_per_kg"])
+        self.assertAlmostEqual(result["tank"]["extra"], 25)
+        for day in result["days"]:
+            energy = day["energy"]
+            uses = sum(u["kwh"] for u in energy["rows"])
+            self.assertAlmostEqual(energy["lost"] + uses, energy["gas"])
+            self.assertAlmostEqual(energy["preheat"] + uses, energy["steam"])
+            self.assertAlmostEqual(energy["steam"], day["total"] * steam.STEAM_HEAT)
+        # Bull ran for 15 minutes at 600 kg/h more than the pipes take.
+        self.assertAlmostEqual([u["kg"] for u in result["days"][1]["energy"]["rows"] if u["name"] == "Bull running"][0], 150, delta=5)
         second = result["days"][1]
         running = (15 + 22) * 20  # kg
         self.assertAlmostEqual(second["idle_share"], 100 * (1 - running / second["total"]), places=1)
@@ -158,6 +178,12 @@ class SteamTests(SimpleTestCase):
         flow = steam.Flow([0, 1, 2, 62, 63], [60, 60, 60, 60, 0])
         self.assertAlmostEqual(flow.kg(), 3)
         self.assertAlmostEqual(flow.average(0, 2), 60)
+
+    def test_predicted_steam(self):
+        parts = {"standing": 400, "hall_engine": 100, "bw": 200, "bull": 1000, "bull_warm": 150}
+        days = pd.DataFrame({"steaming": [6, 6], "hall": [8, 8], "bw": [1, 1], "bull": [0, 0.5]})
+        without = 400 * 6 + 100 * 8 + 200
+        self.assertEqual(list(steam.predict(parts, days)), [without, without + 500 + 300])
 
     def test_gaps_between_overlapping_runs(self):
         runs = [["A", 10, 30], ["B", 20, 25], ["C", 40, 50]]

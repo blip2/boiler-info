@@ -25,6 +25,8 @@ BURNER_RATE = 80, 140
 SLOTS = range(11 * 60, 16 * 60, 30)
 EARLIER = 2
 TERMS = ["hours", "length", "temperature"]
+HALL_ENGINES = ["Triple", "Easton & Amos", "Dancers End", "Waddon"]
+TO_CROWN = 12  # minutes from lighting the burner to opening the crown valve, on the two metered days
 
 DAYS = """
 SELECT u.date, u.event_type, u.gas_m3, u.gas_cost
@@ -140,6 +142,30 @@ def within_days(days, runs, burner):
     return {"effect": solve(x, y).sum(), "error": float(np.sqrt(covariance.sum())), "days": table.day.nunique()}
 
 
+def compare(days, runs, burner, steam):
+    """Gas on each day, against what the rates from the two metered days say it should be."""
+    hours = runs.pivot_table(index="date", columns="engine", values="hours", aggfunc="sum", fill_value=0)
+    hours = hours.reindex(index=days.index, columns=[*HALL_ENGINES, "Boulton & Watt", "Bull"], fill_value=0)
+    lit = burner[burner.start > 5 * 60].groupby("date").start.min()  # not the end of the night before
+    table = pd.DataFrame({
+        "hall": hours[HALL_ENGINES].sum(axis=1), "bw": hours["Boulton & Watt"], "bull": hours["Bull"],
+        "steaming": (runs.groupby("date").stop.max() - lit - TO_CROWN) / 60, "gas": days.gas_m3, "engine_hours": days.hours,
+    }).reindex(days.index)
+    metered = [d["date"] for d in steam["days"]]
+    table = table[~table.index.astype(str).isin(metered)].dropna()
+    if len(table) < LEAST_DAYS:
+        return None
+    table["predicted"] = steam_meter.predict(steam["parts"], table) * steam["gas_per_kg"]
+    ratio = table.predicted / table.gas
+    return {
+        "days": [[str(d), round(t.predicted), round(t.gas), bool(t.bull > 0)] for d, t in table.iterrows()],
+        "count": len(table), "correlation": float(table.predicted.corr(table.gas)),
+        "hours_correlation": float(table.engine_hours.corr(table.gas)),
+        "typical": 100 * float(ratio.median()), "low": 100 * float(ratio.quantile(0.25)), "high": 100 * float(ratio.quantile(0.75)),
+        "without_bull": int((table.bull == 0).sum()), "without_bw": int((table.bw == 0).sum()),
+    }
+
+
 def span(value, error):
     """A value with its 95% range."""
     return {"value": float(value), "low": float(value - 1.96 * error), "high": float(value + 1.96 * error)}
@@ -179,6 +205,7 @@ def build(temperatures):
         }
 
     within = within_days(days, runs, burner)
+    steam_data = steam_meter.build(read, price)
     last_year = steam.index > days.index[-1] - pd.Timedelta(days=365)
     main = next(e for e in examples if e["label"] == "Typical steam day")
     return {
@@ -189,7 +216,7 @@ def build(temperatures):
         "per_degree_colder": float(-effects[3]), "pence": 100 * price,
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
-        "steam": steam_meter.build(read, price),
+        "steam": steam_data, "compare": steam_data and compare(days, runs, burner, steam_data),
         "model": {
             "effects": effects.tolist(), "covariance": model["covariance"].tolist(), "days": model["days"],
             "explained": 100 * model["explained"], "typical_error": float(model["typical_error"]),

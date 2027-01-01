@@ -12,7 +12,17 @@ import numpy as np
 
 TRIALS = Path(__file__).with_name("steam_trials.json")
 LONGEST_GAP = 1.5  # minutes, before the meter counts as off
+CORNISH = "Boulton & Watt", "Bull", "90 Inch"  # the rest are the hall engines, which are not told apart
 FLOWING = 50  # kg/h. Less than this is a closed valve.
+# kWh to turn 1 kg of feed water into steam at 6 bar, if the tank is at 90°C and at 40°C. Its temperature isn't recorded.
+STEAM_ENERGY = 0.66, 0.72
+# The most steam that can condense in the feed tank, as a share of the water leaving it: enough to take it from 10 to 100°C.
+MOST_PREHEATING = (419 - 42) / (2763 - 42)  # kJ/kg
+LATENT_HEAT = 0.574  # kWh given up by 1 kg of steam at 6 bar as it condenses
+GAS_ENERGY = 1.02264 * 39.2 / 3.6  # kWh per m3, as in the public views
+STEAM_HEAT = (2763 - 42) / 3600  # kWh in 1 kg of steam at 6 bar, more than in cold water
+PREHEATED = (335 - 42) / (2763 - 42)  # steam to heat the feed tank from 10 to 80°C, as a share of the feed. 80°C is a guess.
+BULL_WARMING = 2  # hours, assumed. It had 4 on 29 November 2025, before a test.
 
 FLOW = """
 SELECT r.ts::date AS date, extract(epoch FROM r.ts - r.ts::date)::float8 / 60 AS minute, r.value
@@ -22,6 +32,13 @@ FROM (
 ) r ORDER BY r.ts
 """
 GAS = "SELECT date, gas_m3 FROM public_data.daily_use WHERE date BETWEEN %s AND %s AND gas_m3 IS NOT NULL"
+
+USES = {"Pipes": "Pipe losses (rough)", "Warming": "Warming engines and pipes"}
+# Days with a full day's steam. Small readings are warm-ups and large ones include water pumped round.
+WATER = """
+SELECT feed_m3 AS feed, softened_m3 AS softened FROM public_data.daily_use
+WHERE date >= '2024-11-23' AND event_type <> 'Warm up' AND feed_m3 BETWEEN 3.5 AND 10.5 AND softened_m3 > 0
+"""
 
 
 def minutes(clock):
@@ -55,13 +72,25 @@ def gaps(runs, start, stop):
     return [*out, [start, stop]] if start < stop else out
 
 
+def tank(read, day):
+    """Steam pre-heats the feed tank. What condenses there leaves through the feed meter without passing the softened one."""
+    waters = read(WATER, ())
+    if waters.empty:
+        return None
+    hours = (day["flow"][-1][0] - day["flow"][0][0]) / 60
+    return {
+        "extra": 100 * (1 - waters.softened.sum() / waters.feed.sum()), "days": len(waters),
+        "most_share": 100 * MOST_PREHEATING, "most_rate": MOST_PREHEATING * day["total"] / hours,
+    }
+
+
 def build(read, price):
     """What the page shows, or None if the steam readings or the gas for those days are missing."""
     trials = json.loads(TRIALS.read_text(encoding="utf-8"))
     dates = trials[0]["date"], trials[-1]["date"]
     readings, gas = read(FLOW, dates), read(GAS, dates)
     gas = {str(d.date): d.gas_m3 for d in gas.itertuples()}
-    days, phases = [], {}
+    days, phases, flows = [], {}, []
     for trial in trials:
         day = readings[readings.date.astype(str) == trial["date"]]
         if day.empty or trial["date"] not in gas:
@@ -78,6 +107,7 @@ def build(read, price):
             rate = flow.average(minutes(phase["start"]), minutes(phase["stop"]))
             phases[phase["key"]] = {**phase, "date": trial["date"], "rate": rate}
         total = flow.kg()
+        flows.append((flow, trial, runs))
         days.append({
             "date": trial["date"], "title": trial["title"], "runs": runs, "idle": idle, "total": total, "gas": gas[trial["date"]],
             "idle_share": 100 * sum(flow.kg(a, b) for a, b in idle) / total,
@@ -88,10 +118,77 @@ def build(read, price):
     gas_per_kg = sum(d["gas"] for d in days) / sum(d["total"] for d in days)
     for phase in phases.values():
         phase["pounds"] = phase["rate"] * gas_per_kg * price
-    warm = (phases["warm"]["rate"] + phases["kept_warm"]["rate"]) / 2
-    return {
-        "days": days, "phases": phases, "gas_per_kg": gas_per_kg, "warm": warm, "warm_pounds": warm * gas_per_kg * price,
-        "warm_gas": warm * gas_per_kg,
-        # Hall engines stay warm between runs, so running one adds only the difference.
-        "extra_gas": (phases["four"]["rate"] - warm) / 4 * gas_per_kg,
+    rate = {key: phase["rate"] for key, phase in phases.items()}
+    for day, parts in zip(days, flows):
+        day["energy"] = energy(*parts, rate, day["gas"])
+        day["energy"]["lost_share"] = 100 * day["energy"]["lost"] / day["energy"]["gas"]
+        day["energy"]["rows"] = [
+            {"name": USES.get(name, f"{name} running"), "kwh": kwh, "kg": kg, "share": 100 * kwh / day["energy"]["gas"],
+             "pounds": kwh / GAS_ENERGY * price, "running": name not in USES}
+            for name, kwh, kg in day["energy"].pop("uses")
+        ]
+    # Each part on its own, as the difference between two times when only that part changed.
+    parts = {
+        "standing": rate["kept_warm"],  # the pipes, and the hall engines and Boulton & Watt kept warm
+        "pipes": rate["pipes"],
+        "hall_engine": (rate["four"] - rate["kept_warm"]) / 4,
+        "bw": rate["bw"] - rate["kept_warm"],
+        "bull_warm": rate["bull_warm"] - rate["pipes"],
+        "bull": rate["bull"] - rate["pipes"],
+        "ninety_jacket": rate["jacket_on"] - rate["bull_warm"],
+        "ninety": rate["ninety"] - rate["pipes"],
     }
+    return {
+        "days": days, "phases": phases, "gas_per_kg": gas_per_kg, "parts": parts,
+        "fourth": rate["four"] - rate["three"],
+        "warm_pounds": rate["kept_warm"] * gas_per_kg * price, "warm_gas": rate["kept_warm"] * gas_per_kg,
+        "extra_gas": parts["hall_engine"] * gas_per_kg,
+        "pipe_heat": parts["pipes"] * LATENT_HEAT,
+        "efficiency": [100 * energy / (gas_per_kg * GAS_ENERGY) for energy in STEAM_ENERGY],
+        "tank": tank(read, days[1]),
+    }
+
+
+def energy(flow, trial, runs, rate, gas):
+    """Where one day's gas went, in kWh, by sharing out the steam in each minute.
+
+    The pipes come first, then what keeps the other engines warm, and a running engine gets what is left. The feed tank
+    pre-heating can't be told from the pipes, so it is an estimate taken out of them. It goes back into the boiler.
+    """
+    used = np.diff(np.interp(np.arange(1441), flow.at, flow.total))  # kg in each minute
+    minute = np.arange(1440)
+    pipes, warm = np.full(1440, rate["pipes"]), np.full(1440, rate[trial["warm_rate"]])
+    if "others_shut" in trial:
+        a, b = map(minutes, trial["others_shut"])
+        pipes[a:b] = warm[a:b] = rate["shut"]
+    pipe_steam = np.minimum(used, pipes / 60)
+    spare = used - pipe_steam
+    running = np.zeros(1440, bool)
+    groups = {}
+    for name, a, b in runs:
+        group = name if name in CORNISH else "Hall engines"
+        groups[group] = groups.get(group, False) | ((minute >= a) & (minute < b))
+        running |= groups[group]
+    warming = np.where(running, np.minimum(spare, (warm - pipes) / 60), spare)
+    steam = used.sum()
+    preheat = min(PREHEATED * steam, pipe_steam.sum())
+    at_once = sum(on.astype(int) for on in groups.values())
+    engines = {name: float(((spare - warming) * on / np.maximum(at_once, 1)).sum()) for name, on in groups.items()}
+    gas = gas * GAS_ENERGY
+    heat = {"Pipes": pipe_steam.sum() - preheat, "Warming": warming.sum(), **engines}
+    return {
+        "gas": gas, "steam": steam * STEAM_HEAT, "preheat": preheat * STEAM_HEAT, "lost": gas - (steam - preheat) * STEAM_HEAT,
+        "uses": [[name, float(kg * STEAM_HEAT), float(kg)] for name, kg in heat.items()],
+    }
+
+
+def predict(parts, days):
+    """Steam for each day, in kg, if everything used steam at the rates measured on the two metered days.
+
+    `days` needs the hours steaming, hall engine-hours, and hours of Boulton & Watt and Bull. Hall engines are warmed
+    together, and Bull only when it runs. Boulton & Watt's warming can't be told from the hall engines'.
+    """
+    return (
+        parts["standing"] * days.steaming + parts["hall_engine"] * days.hall + parts["bw"] * days.bw
+        + parts["bull"] * days.bull + parts["bull_warm"] * BULL_WARMING * (days.bull > 0)
+    )
