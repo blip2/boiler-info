@@ -1,15 +1,18 @@
 """How much gas the engines use, worked out from the public views for the page at /analysis/.
 
-Two separate estimates are made, and each is a check on the other:
+Separate estimates are made, and each is a check on the others:
 
 - Between days: gas metered each day against engine hours, the length of the running day and the weather.
 - Within days: gas each half hour against the engines running then and in the hour before. The meter is only
   read at the start and end, so the day's gas is shared out by burner time.
+- The steam meter on two days in November 2025. See steam.py.
 """
 
 import numpy as np
 import pandas as pd
 from django.db import connection, transaction
+
+from . import steam as steam_meter
 
 # Engine times were not recorded regularly before this.
 FIRST_DAY = "2024-11-23"
@@ -22,6 +25,9 @@ BURNER_RATE = 80, 140
 SLOTS = range(11 * 60, 16 * 60, 30)
 EARLIER = 2
 TERMS = ["hours", "length", "temperature"]
+HALL_ENGINES = ["Triple", "Easton & Amos", "Dancers End", "Waddon"]
+STEAMING_HOURS = 7  # on a usual steam day, from opening the crown valve to the last engine stopping
+TO_CROWN = 12  # minutes from lighting the burner to opening the crown valve, on the two metered days
 
 DAYS = """
 SELECT u.date, u.event_type, u.gas_m3, u.gas_cost
@@ -53,10 +59,10 @@ class NotEnoughData(Exception):
     pass
 
 
-def read(sql):
+def read(sql, values=(FIRST_DAY,)):
     with transaction.atomic(), connection.cursor() as c:
         c.execute("SET LOCAL jit = off")  # as for Grafana's login: compiling takes longer than running
-        c.execute(sql, [FIRST_DAY])
+        c.execute(sql, values)
         return pd.DataFrame(c.fetchall(), columns=[d.name for d in c.description])
 
 
@@ -137,6 +143,30 @@ def within_days(days, runs, burner):
     return {"effect": solve(x, y).sum(), "error": float(np.sqrt(covariance.sum())), "days": table.day.nunique()}
 
 
+def compare(days, runs, burner, steam):
+    """Gas on each day, against what the rates from the two metered days say it should be."""
+    hours = runs.pivot_table(index="date", columns="engine", values="hours", aggfunc="sum", fill_value=0)
+    hours = hours.reindex(index=days.index, columns=[*HALL_ENGINES, "Boulton & Watt", "Bull"], fill_value=0)
+    lit = burner[burner.start > 5 * 60].groupby("date").start.min()  # not the end of the night before
+    table = pd.DataFrame({
+        "hall": hours[HALL_ENGINES].sum(axis=1), "bw": hours["Boulton & Watt"], "bull": hours["Bull"],
+        "steaming": (runs.groupby("date").stop.max() - lit - TO_CROWN) / 60, "gas": days.gas_m3, "engine_hours": days.hours,
+    }).reindex(days.index)
+    metered = [d["date"] for d in steam["days"]]
+    table = table[~table.index.astype(str).isin(metered)].dropna()
+    if len(table) < LEAST_DAYS:
+        return None
+    table["predicted"] = steam_meter.predict(steam["parts"], table) * steam["gas_per_kg"]
+    ratio = table.predicted / table.gas
+    return {
+        "days": [[str(d), round(t.predicted), round(t.gas), bool(t.bull > 0)] for d, t in table.iterrows()],
+        "count": len(table), "correlation": float(table.predicted.corr(table.gas)),
+        "hours_correlation": float(table.engine_hours.corr(table.gas)),
+        "typical": 100 * float(ratio.median()), "low": 100 * float(ratio.quantile(0.25)), "high": 100 * float(ratio.quantile(0.75)),
+        "without_bull": int((table.bull == 0).sum()), "without_bw": int((table.bw == 0).sum()),
+    }
+
+
 def span(value, error):
     """A value with its 95% range."""
     return {"value": float(value), "low": float(value - 1.96 * error), "high": float(value + 1.96 * error)}
@@ -176,6 +206,7 @@ def build(temperatures):
         }
 
     within = within_days(days, runs, burner)
+    steam_data = steam_meter.build(read, price, STEAMING_HOURS)
     last_year = steam.index > days.index[-1] - pd.Timedelta(days=365)
     main = next(e for e in examples if e["label"] == "Typical steam day")
     return {
@@ -186,6 +217,10 @@ def build(temperatures):
         "per_degree_colder": float(-effects[3]), "pence": 100 * price,
         "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
+        "steaming_hours": STEAMING_HOURS,
+        "tank_year": steam_data and steam_data["losses"]["day"] * int(last_year.sum()),
+        "half_hour_year": steam_data and steam_data["warm_pounds"] / 2 * int(last_year.sum()),
+        "steam": steam_data, "compare": steam_data and compare(days, runs, burner, steam_data),
         "model": {
             "effects": effects.tolist(), "covariance": model["covariance"].tolist(), "days": model["days"],
             "explained": 100 * model["explained"], "typical_error": float(model["typical_error"]),
