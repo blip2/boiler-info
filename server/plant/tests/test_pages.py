@@ -237,6 +237,14 @@ class MCPTests(Base, TransactionTestCase):
         Sheet.objects.update(edited_at=timezone.now())
         self.assertIn("changed by a person", self.call("submit_draft", contents=CONTENTS, replaces=first)[1])
 
+    def test_long_lists_are_complete(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        Sheet.objects.bulk_create(Sheet(date="2026-10-24", contents=CONTENTS) for _ in range(60))
+        for name in ("list_scans", "list_drafts"):
+            self.assertEqual(len(json.loads(self.call(name)[1])), 60)
+
     def test_queries_see_only_public_data(self):
         with mock.patch.dict(os.environ, GRAFANA_DB_PASSWORD="test"):
             call_command("setup_grafana_role")
