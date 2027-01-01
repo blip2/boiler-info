@@ -80,8 +80,8 @@ ol, ul { padding-left: 24px; }
 <div class="tiles">
   {% if weekend %}<div class="panel"><span>Typical steam weekend</span><b>£{{ weekend.pounds|floatformat:0 }}</b><span class="quiet">with its warm-up; £{{ typical_day.cost|floatformat:0 }} for one steam day</span></div>{% else %}<div class="panel"><span>Typical steam day</span><b>£{{ typical_day.cost|floatformat:0 }}</b><span class="quiet">of gas</span></div>{% endif %}
   <div class="panel"><span>Boiler, last 12 months</span><b>£{{ year.boiler.pounds|floatformat:"0g" }}</b><span class="quiet">warm-ups, steam days, events and tests</span></div>
-  <div class="panel"><span>One more engine for an hour</span><b>£{{ hour_pounds|floatformat:0 }}</b><span class="quiet">if it is already warm</span></div>
-  <div class="panel"><span>One more hour in steam</span><b>£{{ open_pounds|floatformat:0 }}{% if steam %} to £{{ steam.warm_pounds|floatformat:0 }}{% endif %}</b><span class="quiet">before running any engines</span></div>
+  {% if event %}<div class="panel"><span>Typical hire or event</span><b>£{{ event.pounds|floatformat:0 }}</b><span class="quiet">on its own, with its warm-up</span></div>{% endif %}
+  {% if bull %}<div class="panel"><span>Running Bull</span><b>£{{ bull.pounds.value|floatformat:0 }}</b><span class="quiet">added to a steam day, likely £{{ bull.pounds.low|floatformat:0 }} to £{{ bull.pounds.high|floatformat:0 }}</span></div>{% endif %}
 </div>
 
 <section class="panel" id="findings">
@@ -171,6 +171,7 @@ ol, ul { padding-left: 24px; }
     <tr><td>One more engine for an hour, already warm</td><td>£{{ hour_pounds|floatformat:0 }}</td><td>{{ per_engine_hour.value|floatformat:0 }} m³</td></tr>
     <tr><td>One more hour in steam, before running any engines</td><td>£{{ open_pounds|floatformat:0 }}{% if steam %} to £{{ steam.warm_pounds|floatformat:0 }}{% endif %}</td><td>{{ per_hour_open.value|floatformat:0 }} m³ from daily records{% if steam %}, {{ steam.warm_gas|floatformat:0 }} m³ from the steam meter{% endif %}</td></tr>
     {% if bull %}<tr><td>Running Bull on a steam day, with its warming</td><td>£{{ bull.pounds.value|floatformat:0 }}</td><td>likely £{{ bull.pounds.low|floatformat:0 }} to £{{ bull.pounds.high|floatformat:0 }}</td></tr>{% endif %}
+    {% if boulton_watt %}<tr><td>Running Boulton &amp; Watt for an hour, already warm</td><td>£{{ boulton_watt.hour|floatformat:0 }}</td><td>£{{ boulton_watt.day|floatformat:0 }} for its usual {{ boulton_watt.hours|floatformat:1 }} hours on a steam day</td></tr>{% endif %}
     <tr><th scope="colgroup" colspan="3">Gas price</th></tr>
     <tr><td>Unit rate on the bill, before VAT</td><td>{{ tariff.unit_rate|floatformat:3 }}p</td><td>per kWh</td></tr>
     <tr><td>With {{ tariff.vat_percent|floatformat:0 }}% VAT, used for every cost here</td><td>{{ tariff_pence|floatformat:2 }}p</td><td>per kWh, or {{ pence|floatformat:1 }}p per m³</td></tr>
@@ -355,6 +356,7 @@ ol, ul { padding-left: 24px; }
     <li><strong>Individual engines:</strong> the daily records can't tell them apart, because they follow nearly the same timetable each day.</li>
     <li><strong>Gas meter:</strong> it also supplies the heating and the café kitchen, so some of the effect of cold weather is the heating.</li>
     {% if steam %}<li><strong>Steam figures:</strong> they come from two days. Bull and the 90 Inch were each measured for one short run.</li>
+    <li><strong>Boulton &amp; Watt:</strong> its cost is from one 45-minute run on the steam meter, and leaves out its warming, which was not measured apart from the hall engines. Too few days ran without it for the daily records to check this.</li>
     <li><strong>Steam for the pipes:</strong> this is the weakest figure, and it probably includes some jackets and engine warming. The meter showed {{ steam.parts.pipes|floatformat:0 }} kg/h over 8 minutes on the 29th, but {{ steam.phases.shut.rate|floatformat:0 }} over 3 minutes on the 28th. Any feed tank heating at the time is included, and the records don't say when it was on.</li>
     <li><strong>Initial warming:</strong> engines and pipes take extra steam for some time after they first look hot, so some of it may be counted as system losses.</li>
     <li><strong>Feed tank:</strong> its losses are calculated from its size and temperature, for {{ steaming_hours }} hours on each of {{ steam_days_a_year }} steam days a year. Overnight cooling is extra: a full hot tank holds about £{{ steam.losses.kept_pounds|floatformat:0 }} of heat.</li>{% endif %}

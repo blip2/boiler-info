@@ -317,6 +317,9 @@ def build(temperatures):
     }
     if steam_data:
         result["scenarios"] = scenarios(main["cost"], bull and bull["value"] * price, steam_data["cornish"])
+        hour = steam_data["parts"]["bw"] * steam_data["gas_per_kg"] * price
+        ran = runs[(runs.engine == "Boulton & Watt") & runs.date.isin(days.index[days.event_type == "Steam up"])].groupby("date").hours.sum()
+        result["boulton_watt"] = {"hour": hour, "hours": float(ran.median()), "day": hour * float(ran.median())} if len(ran) else None
         engine = steam_data["cornish"]["engines"]["Bull"]
         result["bull_metered"] = engine["warming"] * engine["warm_hours"] + engine["running"] * RUN
         rows = [("Cover and insulate the feed tank", result["tank_year"], ""), ("Everything warm for half an hour less", result["half_hour_year"], "")]
