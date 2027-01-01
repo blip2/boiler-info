@@ -197,6 +197,16 @@ class AnalysisTests(Folder, TestCase):
         self.assertEqual(sum(gas), 1430)
         self.assertEqual(analysis.typical_operation(found, 0.5, lambda o: o["kind"] == "event")["count"], 1)
 
+    def test_seasons(self):
+        for month, gas in ((1, 600), (7, 480)):
+            for n in range(5):
+                self.add_day(date(2025, month, 1 + 7 * n), gas=gas)
+        self.add_day(date(2025, 7, 30), "Hire event", gas=100)  # only steam days count
+        found = analysis.seasons(0.5)
+        self.assertAlmostEqual(found["winter"]["pounds"], 300)
+        self.assertAlmostEqual(found["more"], 60)
+        self.assertAlmostEqual(found["percent"], 25)
+
     def test_bull_cost_comes_from_days_without_it(self):
         random = np.random.default_rng(5)
         for i in range(30):

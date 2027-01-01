@@ -52,8 +52,8 @@ th:first-child, td:first-child { text-align: left; }
 li { margin-bottom: 8px; max-width: 70ch; }
 h3 { font-size: 16px; margin: 16px 0 4px; }
 .facts td:nth-child(2) { font-weight: 650; white-space: nowrap; }
-.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 20px 0; }
-.tiles .panel { margin: 0; }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 20px 0; }
+.tiles .panel { margin: 0; padding: 16px; }
 .tiles b { display: block; font-size: 30px; line-height: 1.25; font-weight: 650; }
 .tiles span { display: block; }
 .stack { display: flex; gap: 2px; height: 28px; margin: 8px 0; }
@@ -84,13 +84,14 @@ ol, ul { padding-left: 24px; }
   {% if weekend %}<div class="panel"><span>Typical steam weekend</span><b>£{{ weekend.pounds|floatformat:0 }}</b><span class="quiet">with its warm-up; £{{ typical_day.cost|floatformat:0 }} for one steam day</span></div>{% else %}<div class="panel"><span>Typical steam day</span><b>£{{ typical_day.cost|floatformat:0 }}</b><span class="quiet">of gas</span></div>{% endif %}
   <div class="panel"><span>Boiler, last 12 months</span><b>£{{ year.boiler.pounds|floatformat:"0g" }}</b><span class="quiet">warm-ups, steam days, events and tests</span></div>
   {% if event %}<div class="panel"><span>Typical hire or event</span><b>£{{ event.pounds|floatformat:0 }}</b><span class="quiet">on its own, with its warm-up</span></div>{% endif %}
-  {% if bull %}<div class="panel"><span>Running Bull</span><b>£{{ bull.pounds.value|floatformat:0 }}</b><span class="quiet">added to a steam day, likely £{{ bull.pounds.low|floatformat:0 }} to £{{ bull.pounds.high|floatformat:0 }}</span></div>{% endif %}
+  {% if steam %}<div class="panel"><span>Energy that runs the engines</span><b>{{ steam.days.0.energy.groups.running.share|floatformat:0 }}%</b><span class="quiet">of the gas on 28 Nov 2025; {{ steam.days.1.energy.groups.running.share|floatformat:0 }}% on the 29 Nov test</span></div>{% endif %}
+  {% if seasons %}<div class="panel"><span>Winter steam day</span><b>+{{ seasons.percent|floatformat:0 }}%</b><span class="quiet">£{{ seasons.winter.pounds|floatformat:0 }}, against £{{ seasons.summer.pounds|floatformat:0 }} in summer</span></div>{% endif %}
 </div>
 
 <section class="panel" id="findings">
   <h2>Key findings</h2>
   <ul>
-    <li><strong>Getting hot and staying hot takes most of the gas.</strong> Running the engines takes about {{ engine_share|floatformat:0 }}% of a typical steam day's gas (£{{ typical_day.engines_cost|floatformat:0 }} of £{{ typical_day.cost|floatformat:0 }}).</li>
+    <li><strong>Getting hot and staying hot takes most of the gas.</strong>{% if steam %} Running the engines took only {{ steam.days.0.energy.groups.running.share|floatformat:0 }}% of it on a metered day.{% endif %}</li>
     <li><strong>Keeping things warm costs more than running the engines.</strong> An hour with everything hot but stopped costs two to three times as much as running one engine for an hour.</li>
     {% if burner %}<li><strong>The burner stops and starts about {{ burner.starts|floatformat:0 }} times a day.</strong> Low fire makes more steam than the engines need most of the time. The starts cost £{{ burner.year_low|floatformat:0 }} to £{{ burner.year_high|floatformat:0 }} a year.</li>{% endif %}
   </ul>
@@ -168,6 +169,8 @@ ol, ul { padding-left: 24px; }
     {% for e in examples %}{% if e.label != typical_day.label %}<tr><td>{{ e.label }}</td><td>£{{ e.cost|floatformat:0 }}</td><td>{{ e.total|floatformat:0 }} m³</td></tr>{% endif %}{% endfor %}
     <tr><td>Carbon from a typical steam day</td><td>{{ carbon|floatformat:"0g" }} kg</td><td>CO₂e</td></tr>
     <tr><th scope="colgroup" colspan="3">What changes the cost</th></tr>
+    {% if seasons %}<tr><td>Winter steam day (December to February)</td><td>£{{ seasons.winter.pounds|floatformat:0 }}</td><td>{{ seasons.winter.gas|floatformat:0 }} m³, from {{ seasons.winter.count }} days</td></tr>
+    <tr><td>Summer steam day (June to August)</td><td>£{{ seasons.summer.pounds|floatformat:0 }}</td><td>{{ seasons.summer.gas|floatformat:0 }} m³, from {{ seasons.summer.count }} days</td></tr>{% endif %}
     <tr><td>Each 1°C colder outside, per steam day</td><td>£{{ pounds_per_degree|floatformat:2 }}</td><td>{{ per_degree_colder|floatformat:1 }} m³</td></tr>
     <tr><td>A steam day at 0°C instead of 20°C</td><td>£{{ cold_day|floatformat:0 }}</td><td>includes some heating</td></tr>
     <tr><td>One more engine for an hour, already warm</td><td>£{{ hour_pounds|floatformat:0 }}</td><td>{{ per_engine_hour.value|floatformat:0 }} m³</td></tr>

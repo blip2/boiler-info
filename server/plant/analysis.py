@@ -203,6 +203,19 @@ def year_use(found, last, price):
     }
 
 
+def seasons(price):
+    """What a typical steam day costs in winter and in summer, as metered."""
+    table = read(OPERATIONS)
+    table = table[(table.event_type == "Steam up") & table.gas_m3.notna()]
+    found = {}
+    for name, months in (("winter", (12, 1, 2)), ("summer", (6, 7, 8))):
+        gas = table.gas_m3[table.date.map(lambda d: d.month in months)]
+        if len(gas) < 5:
+            return None
+        found[name] = {"gas": float(gas.median()), "pounds": float(gas.median()) * price, "count": len(gas)}
+    return {**found, "more": found["winter"]["pounds"] - found["summer"]["pounds"], "percent": 100 * (found["winter"]["gas"] / found["summer"]["gas"] - 1)}
+
+
 def typical_operation(found, price, chosen):
     gas = [o["gas"] for o in found if o["warmed"] and o["complete"] and chosen(o)]
     return {"gas": float(np.median(gas)), "pounds": float(np.median(gas)) * price, "count": len(gas)} if gas else None
@@ -295,12 +308,11 @@ def build(temperatures):
         "year": year, "bull": bull and {**bull, "pounds": {k: bull[k] * price for k in ("value", "low", "high")}},
         "weekend": typical_operation(found, price, lambda o: o["steam_days"] == 2 and not o["events"]),
         "event": typical_operation(found, price, lambda o: o["kind"] == "event"),
-        "run": RUN, "warm_up": WARM_UP, "scenarios": None,
+        "seasons": seasons(price), "run": RUN, "warm_up": WARM_UP, "scenarios": None,
         "hour_pounds": price * float(effects[1]), "open_pounds": price * float(effects[2]),
         "efficiency_point": steam_data and round(year["boiler"]["pounds"] / (steam_data["efficiency"] + 1), -1), "carbon": round(main["total"] * steam_meter.GAS_ENERGY * CARBON, -1),
         "burner": steam_data and burner_starts.build(
             full, runs, burner, steam_data, float(tariff.pounds_per_kwh), int(last_year.sum())),
-        "engine_share": 100 * main["engines"] / main["total"],
         "within": within and span(within["effect"], within["error"]), "within_days": within and within["days"],
         "steaming_hours": STEAMING_HOURS,
         "tank_year": steam_data and steam_data["losses"]["day"] * int(last_year.sum()),
