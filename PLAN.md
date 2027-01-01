@@ -193,7 +193,7 @@ Fixed charges are recorded but not added to the cost of a steaming day.
 One gas meter supplies the boiler, the heating and the café kitchen.
 A coil with steam from the main 40 psi line heats the feed tank, usually to 60-70°C. The tank is open and uninsulated,
 in the main steam hall, and holds about 1,000 litres (1.54 x 0.63 m, 1.05 m deep, from the draft operations manual). Only Triple and Waddon return condensate to it; the other engines' is contaminated and goes to
-the drain, as does much of what the steam traps on the pipes let out.
+the drain, as does what some of the steam traps on the pipes let out.
 
 - Gas between operating days is reported as "other site use", never as steaming.
 - Gas on an operating day is an upper limit for the boiler, since heating and kitchen use is included.
