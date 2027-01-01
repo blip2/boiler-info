@@ -126,10 +126,13 @@ def thin_all(before):
 
 
 def vacuum():
-    """Let the space from thinned readings be used again. Not possible inside a transaction."""
+    """Reuse the space from thinned readings, and update the statistics that queries are planned with.
+
+    PostgreSQL does not do the second part by itself for a partitioned table. Not possible inside a transaction.
+    """
     if not connection.in_atomic_block:
         with connection.cursor() as c:
-            c.execute("VACUUM plant_reading")
+            c.execute("VACUUM (ANALYZE) plant_reading")
 
 
 def window(first, last=None):
