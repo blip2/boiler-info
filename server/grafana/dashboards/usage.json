@@ -4,7 +4,7 @@
   "timezone": "Europe/London",
   "refresh": "",
   "time": {
-    "from": "now-1y",
+    "from": "2023-12-01T00:00:00.000Z",
     "to": "now"
   },
   "schemaVersion": 41,
@@ -342,7 +342,7 @@
     {
       "id": 7,
       "type": "barchart",
-      "title": "Cost by month",
+      "title": "Cost of each operating day",
       "datasource": {
         "type": "postgres",
         "uid": "boiler-pg"
@@ -350,6 +350,155 @@
       "gridPos": {
         "x": 0,
         "y": 4,
+        "w": 24,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_char(date, 'DD Mon YY') AS \"Day\", CASE WHEN coalesce(event_type, 'Not given') = 'Steam up' THEN cost END AS \"Steam up\", CASE WHEN coalesce(event_type, 'Not given') = 'Warm up' THEN cost END AS \"Warm up\", CASE WHEN coalesce(event_type, 'Not given') = 'Special run' THEN cost END AS \"Special run\", CASE WHEN coalesce(event_type, 'Not given') = 'Hire event' THEN cost END AS \"Hire event\", CASE WHEN coalesce(event_type, 'Not given') = 'Special event' THEN cost END AS \"Special event\", CASE WHEN coalesce(event_type, '') NOT IN ('Steam up', 'Warm up', 'Special run', 'Hire event', 'Special event') THEN cost END AS \"Other or not given\" FROM (SELECT date, event_type, coalesce(gas_cost, 0) + coalesce(electricity_cost, 0) AS cost FROM public_data.daily_use WHERE $__timeFilter(date::timestamp) AND coalesce(event_type, 'Not given') IN ($type) AND gas_cost IS NOT NULL) c ORDER BY date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "prefix:£",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 90,
+            "lineWidth": 0
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Steam up"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Warm up"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Special run"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hire event"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Special event"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Other or not given"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#808080"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "vertical",
+        "stacking": "normal",
+        "showValue": "never",
+        "barWidth": 0.7,
+        "groupWidth": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xTickLabelSpacing": 70,
+        "xField": "Day"
+      },
+      "description": "Gas and electricity. Days without a gas reading or a known tariff are left out."
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Cost by month",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
         "w": 24,
         "h": 9
       },
@@ -429,7 +578,7 @@
       "description": "Operating days only."
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "barchart",
       "title": "Average gas cost by type of day",
       "datasource": {
@@ -438,7 +587,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 24,
         "w": 12,
         "h": 9
       },
@@ -502,7 +651,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "barchart",
       "title": "Gas used between operating days",
       "datasource": {
@@ -511,7 +660,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 24,
         "w": 12,
         "h": 9
       },
@@ -576,7 +725,7 @@
       "description": "Heating and kitchen gas, from one operating day to the next. It is counted in the month of the later day, and is not affected by the type of day."
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "table",
       "title": "Operating days",
       "datasource": {
@@ -585,7 +734,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 33,
         "w": 24,
         "h": 14
       },

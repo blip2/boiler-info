@@ -134,7 +134,7 @@ target of the existing `ProxyPass /` and `ProxyPassReverse /` lines with `http:/
 old target. Links to individual old dashboards will stop working.
 
 Dashboards are the files in `server/grafana/dashboards/`, so changes made in the browser are not kept. To change one, edit it in Grafana,
-export the JSON and replace the file. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
+export the JSON and replace the file. Add a new one to `server/grafana/plugins/boiler-app/plugin.json` to show it in the sidebar. Anyone can query whatever Grafana can read, so never give its login more than `public_data`.
 
 ## Daily tasks
 

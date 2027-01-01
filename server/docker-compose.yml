@@ -59,13 +59,17 @@ services:
       GF_SERVER_ROOT_URL: https://boiler.blip2.net/
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/live-boiler.json
+      # Lists the dashboards in the sidebar. It is only a menu, and is kept in this repository.
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: boiler-app
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - ./grafana-data:/var/lib/grafana
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini:ro
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/dashboards:ro
+      - ./grafana/plugins/boiler-app:/var/lib/grafana/plugins/boiler-app:ro
     depends_on:
       db:
         condition: service_healthy

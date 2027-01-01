@@ -1,0 +1,67 @@
+{
+  "type": "app",
+  "name": "Boiler",
+  "id": "boiler-app",
+  "info": {
+    "description": "Lists the boiler dashboards in Grafana's sidebar.",
+    "author": {
+      "name": "LMWS"
+    },
+    "version": "1.0.0",
+    "updated": "2027-01-01",
+    "keywords": [],
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    }
+  },
+  "includes": [
+    {
+      "type": "page",
+      "name": "Boiler",
+      "path": "/d/boiler-live/live-boiler",
+      "role": "Viewer",
+      "addToNav": true,
+      "defaultNav": true
+    },
+    {
+      "type": "page",
+      "name": "Live boiler",
+      "path": "/d/boiler-live",
+      "role": "Viewer",
+      "addToNav": true
+    },
+    {
+      "type": "page",
+      "name": "Operating day",
+      "path": "/d/boiler-day",
+      "role": "Viewer",
+      "addToNav": true
+    },
+    {
+      "type": "page",
+      "name": "Usage and cost",
+      "path": "/d/boiler-usage",
+      "role": "Viewer",
+      "addToNav": true
+    },
+    {
+      "type": "page",
+      "name": "Engines",
+      "path": "/d/boiler-engines",
+      "role": "Viewer",
+      "addToNav": true
+    },
+    {
+      "type": "page",
+      "name": "Boiler Controls Debugging",
+      "path": "/d/boiler-debug",
+      "role": "Viewer",
+      "addToNav": true
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=13.0.0",
+    "plugins": []
+  }
+}

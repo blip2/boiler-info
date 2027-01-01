@@ -44,7 +44,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -89,9 +89,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 3,
+        "x": 4,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -137,9 +137,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 6,
+        "x": 8,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -184,9 +184,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 9,
+        "x": 12,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -231,9 +231,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 12,
+        "x": 16,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -278,9 +278,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 15,
+        "x": 20,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "targets": [
@@ -319,16 +319,16 @@
     {
       "id": 7,
       "type": "table",
-      "title": "Choose a day",
+      "title": "Choose a day, or days together",
       "datasource": {
         "type": "postgres",
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
-        "h": 34
+        "x": 17,
+        "y": 4,
+        "w": 7,
+        "h": 36
       },
       "targets": [
         {
@@ -340,7 +340,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "WITH days AS MATERIALIZED (SELECT * FROM public_data.operating_day ORDER BY date DESC LIMIT 300), gas AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE asset = 'Gas meter' AND key = 'volume' GROUP BY 1), burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'burner' AND value = 1 GROUP BY 1), engines AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE key = 'running' AND asset IN (SELECT asset FROM public_data.series WHERE asset_type = 'engine') GROUP BY 1), times AS MATERIALIZED (SELECT * FROM gas UNION ALL SELECT * FROM burner UNION ALL SELECT * FROM engines) SELECT d.date::timestamp AS \"Day\", d.event_type AS \"Type\", (extract(epoch FROM coalesce(min(t.a), (d.date + time '09:00') AT TIME ZONE 'Europe/London') - interval '30 minutes') * 1000)::bigint AS \"from\", (extract(epoch FROM coalesce(max(t.z), (d.date + time '17:00') AT TIME ZONE 'Europe/London') + interval '30 minutes') * 1000)::bigint AS \"to\" FROM days d LEFT JOIN times t ON t.day BETWEEN d.date AND coalesce(d.end_date, d.date) GROUP BY d.day_id, d.date, d.event_type ORDER BY 1 DESC"
+          "rawSql": "SELECT \"Day\", \"Type\", CASE WHEN count(*) OVER g > 1 THEN count(*) OVER g || ' days' END AS \"Together\", \"from\", \"to\", min(\"from\") OVER g AS group_from, max(\"to\") OVER g AS group_to FROM (SELECT *, \"Day\" - dense_rank() OVER (ORDER BY \"Day\") * interval '1 day' AS grp FROM (WITH days AS MATERIALIZED (SELECT * FROM public_data.operating_day ORDER BY date DESC LIMIT 300), gas AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE asset = 'Gas meter' AND key = 'volume' GROUP BY 1), burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'burner' AND value = 1 GROUP BY 1), engines AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS day, min(ts) AS a, max(ts) AS z FROM public_data.reading WHERE key = 'running' AND asset IN (SELECT asset FROM public_data.series WHERE asset_type = 'engine') GROUP BY 1), times AS MATERIALIZED (SELECT * FROM gas UNION ALL SELECT * FROM burner UNION ALL SELECT * FROM engines) SELECT d.date::timestamp AS \"Day\", d.event_type AS \"Type\", (extract(epoch FROM coalesce(min(t.a), (d.date + time '09:00') AT TIME ZONE 'Europe/London') - interval '30 minutes') * 1000)::bigint AS \"from\", (extract(epoch FROM coalesce(max(t.z), (d.date + time '17:00') AT TIME ZONE 'Europe/London') + interval '30 minutes') * 1000)::bigint AS \"to\" FROM days d LEFT JOIN times t ON t.day BETWEEN d.date AND coalesce(d.end_date, d.date) GROUP BY d.day_id, d.date, d.event_type) a) b WINDOW g AS (PARTITION BY grp) ORDER BY 1 DESC"
         }
       ],
       "fieldConfig": {
@@ -354,7 +354,7 @@
             "properties": [
               {
                 "id": "unit",
-                "value": "time:ddd D MMM YYYY"
+                "value": "time:ddd D MMM YY"
               },
               {
                 "id": "links",
@@ -367,7 +367,40 @@
               },
               {
                 "id": "custom.width",
-                "value": 150
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Type"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Together"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open these days",
+                    "url": "/d/boiler-day?from=${__data.fields.group_from}&to=${__data.fields.group_to}"
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           },
@@ -394,6 +427,184 @@
                 "value": true
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "group_from"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "group_to"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "description": "Click a day to open it, or the number of days to open it with the days next to it. For any other dates, use the time range at the top."
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Days shown",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 17,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH burner AS MATERIALIZED (SELECT ((ts - interval '4 hours') AT TIME ZONE 'Europe/London')::date AS date, sum(seconds) FILTER (WHERE \"on\") / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts) GROUP BY 1) SELECT u.date::timestamp AS \"Day\", event_type AS \"Type\", gas_m3 AS \"Gas\", gas_cost AS \"Gas cost\", electricity_kwh AS \"Electricity\", feed_m3 AS \"Feed water\", b.hours AS \"Burner\", e.hours AS \"Engine hours\" FROM public_data.daily_use u LEFT JOIN burner b USING (date) LEFT JOIN (SELECT date, sum(hours) AS hours FROM public_data.engine_run GROUP BY 1) e USING (date) WHERE u.date BETWEEN (($__timeFrom()::timestamptz - interval '4 hours') AT TIME ZONE 'Europe/London')::date AND (($__timeTo()::timestamptz - interval '4 hours 1 second') AT TIME ZONE 'Europe/London')::date ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "minWidth": 75
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Day"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:ddd D MMM YYYY"
+              },
+              {
+                "id": "custom.width",
+                "value": 145
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gas cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "prefix:£"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Electricity"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "kwatth"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Feed water"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m3"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Burner"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Engine hours"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: h"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
           }
         ]
       },
@@ -403,7 +614,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "timeseries",
       "title": "Pressure",
       "datasource": {
@@ -412,8 +623,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
-        "w": 18,
+        "y": 10,
+        "w": 17,
         "h": 9
       },
       "targets": [
@@ -446,6 +657,7 @@
           "decimals": 1,
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2
           }
         },
@@ -525,7 +737,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "state-timeline",
       "title": "Burner, feed pump and lockout",
       "datasource": {
@@ -534,8 +746,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 13,
-        "w": 18,
+        "y": 19,
+        "w": 17,
         "h": 5
       },
       "targets": [
@@ -556,7 +768,8 @@
           "custom": {
             "fillOpacity": 90,
             "lineWidth": 0,
-            "spanNulls": 300000
+            "spanNulls": 300000,
+            "insertNulls": 3600000
           },
           "color": {
             "mode": "thresholds"
@@ -673,7 +886,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "state-timeline",
       "title": "Engines, from the sheet",
       "datasource": {
@@ -682,8 +895,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 18,
-        "w": 18,
+        "y": 24,
+        "w": 17,
         "h": 8
       },
       "targets": [
@@ -748,7 +961,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "timeseries",
       "title": "Boiler temperatures",
       "datasource": {
@@ -757,7 +970,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 32,
         "w": 9,
         "h": 8
       },
@@ -779,6 +992,7 @@
           "unit": "celsius",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -843,7 +1057,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "timeseries",
       "title": "Electrical power",
       "datasource": {
@@ -852,8 +1066,8 @@
       },
       "gridPos": {
         "x": 9,
-        "y": 26,
-        "w": 9,
+        "y": 32,
+        "w": 8,
         "h": 8
       },
       "targets": [
@@ -874,6 +1088,7 @@
           "unit": "kwatt",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           },

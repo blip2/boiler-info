@@ -4,7 +4,7 @@
   "timezone": "Europe/London",
   "refresh": "30s",
   "time": {
-    "from": "now-12h",
+    "from": "now-3h",
     "to": "now"
   },
   "schemaVersion": 41,
@@ -35,7 +35,7 @@
   "panels": [
     {
       "id": 1,
-      "type": "stat",
+      "type": "gauge",
       "title": "Boiler pressure",
       "datasource": {
         "type": "postgres",
@@ -45,7 +45,7 @@
         "x": 0,
         "y": 0,
         "w": 6,
-        "h": 4
+        "h": 8
       },
       "targets": [
         {
@@ -64,9 +64,35 @@
         "defaults": {
           "unit": "pressurebar",
           "decimals": 1,
+          "min": 0,
+          "max": 10,
           "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "purple",
+                "value": 3
+              },
+              {
+                "color": "green",
+                "value": 6
+              },
+              {
+                "color": "orange",
+                "value": 7.5
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
           }
         },
         "overrides": []
@@ -77,152 +103,11 @@
             "lastNotNull"
           ]
         },
-        "graphMode": "none"
+        "showThresholdMarkers": true
       }
     },
     {
       "id": 2,
-      "type": "stat",
-      "title": "Shell temperature",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT value FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'shell_temperature' AND $__timeFilter(ts) ORDER BY ts DESC LIMIT 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "graphMode": "none"
-      }
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Burner run time",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE \"on\"), 0) / 3600 AS hours FROM public_data.state WHERE asset = 'Beel boiler' AND key = 'burner' AND $__timeFilter(ts)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "suffix: h",
-          "decimals": 1,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "graphMode": "none"
-      }
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Feed pump run time",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 6,
-        "h": 4
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "table",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT coalesce(sum(seconds) FILTER (WHERE \"on\"), 0) / 3600 AS hours FROM public_data.state WHERE asset = 'Feed pump' AND key = 'running' AND $__timeFilter(ts)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "suffix: h",
-          "decimals": 1,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "graphMode": "none"
-      }
-    },
-    {
-      "id": 5,
       "type": "timeseries",
       "title": "Boiler pressure",
       "datasource": {
@@ -230,9 +115,9 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 24,
+        "x": 6,
+        "y": 0,
+        "w": 18,
         "h": 8
       },
       "targets": [
@@ -253,6 +138,7 @@
           "unit": "pressurebar",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           }
@@ -287,7 +173,172 @@
       }
     },
     {
-      "id": 6,
+      "id": 3,
+      "type": "gauge",
+      "title": "Shell temperature",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT value FROM public_data.reading WHERE asset = 'Beel boiler' AND key = 'shell_temperature' AND $__timeFilter(ts) ORDER BY ts DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "min": 0,
+          "max": 160,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "purple",
+                "value": 30
+              },
+              {
+                "color": "#EF843C",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "showThresholdMarkers": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Boiler temperatures",
+      "datasource": {
+        "type": "postgres",
+        "uid": "boiler-pg"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 8,
+        "w": 18,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "boiler-pg"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'shell_temperature') AS \"Shell\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'crown_temperature') AS \"Crown\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'base_temperature') AS \"Base\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'shell_temperature'), ('Beel boiler', 'crown_temperature'), ('Beel boiler', 'base_temperature')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "spanNulls": 300000,
+            "insertNulls": 3600000,
+            "lineWidth": 2,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Shell"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Crown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Base"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
       "type": "state-timeline",
       "title": "Burner, feed pump and lockout",
       "datasource": {
@@ -296,7 +347,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 16,
         "w": 24,
         "h": 6
       },
@@ -318,7 +369,8 @@
           "custom": {
             "fillOpacity": 90,
             "lineWidth": 0,
-            "spanNulls": 300000
+            "spanNulls": 300000,
+            "insertNulls": 3600000
           },
           "color": {
             "mode": "thresholds"
@@ -435,102 +487,7 @@
       }
     },
     {
-      "id": 7,
-      "type": "timeseries",
-      "title": "Boiler temperatures",
-      "datasource": {
-        "type": "postgres",
-        "uid": "boiler-pg"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "postgres",
-            "uid": "boiler-pg"
-          },
-          "format": "time_series",
-          "rawQuery": true,
-          "editorMode": "code",
-          "rawSql": "SELECT $__timeGroupAlias(ts, $__interval), avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'shell_temperature') AS \"Shell\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'crown_temperature') AS \"Crown\", avg(value) FILTER (WHERE asset = 'Beel boiler' AND key = 'base_temperature') AS \"Base\" FROM public_data.reading WHERE (asset, key) IN (('Beel boiler', 'shell_temperature'), ('Beel boiler', 'crown_temperature'), ('Beel boiler', 'base_temperature')) AND $__timeFilter(ts) GROUP BY 1 ORDER BY 1"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "custom": {
-            "spanNulls": 300000,
-            "lineWidth": 2,
-            "fillOpacity": 0
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Shell"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e76624"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Crown"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Base"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#00a888"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 8,
+      "id": 6,
       "type": "timeseries",
       "title": "Electrical power",
       "datasource": {
@@ -538,10 +495,10 @@
         "uid": "boiler-pg"
       },
       "gridPos": {
-        "x": 12,
-        "y": 18,
-        "w": 12,
-        "h": 8
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 7
       },
       "targets": [
         {
@@ -561,6 +518,7 @@
           "unit": "kwatt",
           "custom": {
             "spanNulls": 300000,
+            "insertNulls": 3600000,
             "lineWidth": 2,
             "fillOpacity": 0
           },
