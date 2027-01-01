@@ -89,6 +89,12 @@ class PageTests(Base, TestCase):
         self.client.post(f"/ops/scans/{scan.pk}/delete/")
         self.assertFalse(Scan.objects.exists())
 
+    def test_every_unread_scan_is_listed(self):
+        Scan.objects.bulk_create(
+            Scan(name=f"Scan {i}", file="x.pdf", page_count=1, uploaded_by=self.user) for i in range(60)
+        )
+        self.assertEqual(len(self.client.get("/ops/").context["scans"]), 60)
+
     def test_bad_uploads(self):
         for name, data in [("a.pdf", b"%PDF-1.4 broken"), ("a.jpg", b"<script>"), ("a.svg", b"<svg/>")]:
             self.assertContains(self.upload(name, data), "class=\"message error\"")
