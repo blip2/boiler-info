@@ -11,6 +11,7 @@
 queue/
 __pycache__/
 server/media/
+server/analysis/
 server/postgresql/
 server/backup/
 server/grafana-data/

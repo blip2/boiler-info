@@ -18,6 +18,7 @@ services:
         condition: service_healthy
     volumes:
       - ./media:/app/media
+      - ./analysis:/app/analysis
     labels:
       - "ofelia.enabled=true"
       - "ofelia.job-exec.${COMPOSE_PROJECT_NAME}-dailytasks.schedule=@daily"
@@ -29,6 +30,7 @@ services:
     image: nginx:1.31-alpine
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./analysis:/srv/analysis:ro
     ports:
       - "127.0.0.1:${PORT:-9231}:80"
     depends_on:

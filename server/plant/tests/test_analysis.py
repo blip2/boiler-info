@@ -1,0 +1,143 @@
+import io
+import json
+import tempfile
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from plant import analysis, weather
+from plant.models import EventType, OperatingDay, Series
+from plant.readings import store
+
+# The gas that the made-up days use, in m3.
+FIXED, ENGINE_HOUR, HOUR_OPEN, DEGREE = 300, 15, 25, -5
+START = date(2025, 1, 4)
+
+
+class Folder:
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        settings = override_settings(ANALYSIS_ROOT=self.folder)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
+    def build(self, **fetched):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("plant.weather.fetch", **fetched):
+            call_command("build_analysis", stdout=out, stderr=err)
+        return err.getvalue()
+
+
+class AnalysisTests(Folder, TestCase):
+    def setUp(self):
+        super().setUp()
+        call_command("load_tariffs", stdout=io.StringIO())
+        self.series = {(s.asset.name, s.key): s.pk for s in Series.objects.select_related("asset")}
+        self.temperatures = {}
+        self.meter = 1000.0
+
+    def put(self, asset, key, day, points):
+        midnight = timezone.make_aware(datetime.combine(day, datetime.min.time()))
+        store([(self.series[asset, key], midnight + timedelta(hours=h), v, 0) for h, v in points])
+
+    def add_day(self, day, kind="Steam up", runs=(), temperature=10, gas=None):
+        """`runs` are (engine, start, stop) in hours. The burner is lit for longer while engines run."""
+        self.temperatures[day.isoformat()] = temperature
+        OperatingDay.objects.create(date=day, event_type=EventType.objects.get(name=kind))
+        hours = sum(b - a for _, a, b in runs)
+        length = max((b for *_, b in runs), default=0) - min((a for _, a, _ in runs), default=0)
+        if gas is None:
+            gas = FIXED + ENGINE_HOUR * hours + HOUR_OPEN * length + DEGREE * temperature
+        self.put("Gas meter", "volume", day, [(9, self.meter), (17, self.meter + gas)])
+        self.meter += gas + 5
+        for name, a, b in runs:
+            self.put(name, "running", day, [(a, 1), (b, 0)])
+        return gas
+
+    def add_record(self, days=24):
+        random = np.random.default_rng(3)
+        for i in range(days):
+            start, stop = 11, 14 + int(random.integers(0, 5)) / 2
+            runs = [("Triple", start, stop)] + [
+                (name, 12, 12.5 + int(random.integers(0, 4)) / 2) for name in ("Bull", "Waddon", "Dancers End")
+            ]
+            self.add_day(START + timedelta(days=7 * i), runs=runs, temperature=int(random.integers(0, 20)))
+
+    def test_finds_what_each_part_uses(self):
+        self.add_record()
+        page = analysis.build(self.temperatures)
+        np.testing.assert_allclose(page["model"]["effects"], [FIXED, ENGINE_HOUR, HOUR_OPEN, DEGREE], atol=0.01)
+        typical = page["typical_day"]
+        self.assertAlmostEqual(typical["total"], typical["base"] + typical["open"] + typical["engines"])
+        self.assertIsNone(page["within"])  # no burner record
+
+    def test_which_days_count(self):
+        self.add_record()
+        later = START + timedelta(days=300)
+        self.add_day(later, "Warm up", gas=400)
+        self.add_day(later + timedelta(days=1), "Test or inspection", [("Bull", 11, 12)])
+        self.add_day(later + timedelta(days=2), gas=500)
+        self.add_day(later + timedelta(days=3), "Hire event", [("Bull", 18, 19)])
+        page = analysis.build(self.temperatures)
+        self.assertEqual(page["model"]["days"], 25)
+        self.assertEqual(page["missing"], [later + timedelta(days=2)])
+
+    def test_burner_time_follows_engines(self):
+        """Gas is made to follow the engines exactly, so the second method must find it."""
+        self.add_record()
+        days = {}
+        for r in analysis.read(analysis.RUNS).itertuples():
+            days.setdefault(r.date, []).append((r.start, r.stop))
+        gas = dict(analysis.read(analysis.DAYS)[["date", "gas_m3"]].itertuples(index=False))
+        for day, runs in days.items():
+            # Lit for a tenth of the time, and a sixth more for each engine, at about 100 m3 an hour.
+            slots = [60 * 9 + 30 * i for i in range(16)]
+            lit = [3 + 5 * sum(a < s + 30 and b > s for a, b in runs) for s in slots]
+            rest = gas[day] / 100 * 60 - sum(lit)
+            points = [(5 + m / 60, 1) for m in range(int(rest))] + [(5 + rest / 60, 0)]
+            for s, minutes in zip(slots, lit):
+                points += [((s + m) / 60, 1) for m in range(minutes)] + [((s + minutes) / 60, 0)]
+            self.put("Beel boiler", "burner", day, points)
+        within = analysis.build(self.temperatures)["within"]
+        self.assertAlmostEqual(within["value"], 100 * 5 / 30, delta=0.5)
+
+    def test_writes_page_and_keeps_it_when_weather_fails(self):
+        self.add_record()
+        self.build(return_value=self.temperatures)
+        page = (self.folder / "index.html").read_text()
+        self.assertIn("about", page)
+        self.assertIn("Sat 4 Jan 2025", page)
+        self.assertTrue((self.folder / "plotly-basic.min.js").exists())
+        self.assertIn("saved", self.build(side_effect=OSError("down")))
+        self.assertEqual(json.loads((self.folder / "weather.json").read_text()), self.temperatures)
+
+    def test_too_little_data_leaves_the_page_alone(self):
+        (self.folder / "index.html").write_text("old")
+        self.add_record(5)
+        with self.assertRaisesMessage(CommandError, "Only 5 days"):
+            self.build(return_value=self.temperatures)
+        self.assertEqual((self.folder / "index.html").read_text(), "old")
+
+    def test_no_records_at_all(self):
+        with self.assertRaisesMessage(CommandError, "Only 0 days"):
+            self.build(side_effect=OSError("down"))
+
+
+class WeatherTests(SimpleTestCase):
+    def reply(self, contents):
+        return mock.patch("plant.weather.urlopen", return_value=io.BytesIO(json.dumps(contents).encode()))
+
+    def test_days_without_a_temperature_are_left_out(self):
+        with self.reply({"daily": {"time": ["2026-10-24", "2026-10-25"], "temperature_2m_mean": [12.3, None]}}):
+            self.assertEqual(weather.fetch("2026-10-24", "2026-10-25"), {"2026-10-24": 12.3})
+
+    def test_unexpected_reply(self):
+        with self.reply({"error": True}), self.assertRaises(ValueError):
+            weather.fetch("2026-10-24", "2026-10-25")
